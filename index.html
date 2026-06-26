@@ -1,0 +1,2993 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d0d1a">
+<title>Chess Royale</title>
+<style>
+/* ============================================================
+   THEME / BASE
+   ============================================================ */
+:root{
+  --bg:#0d0d1a;
+  --panel:#15152a;
+  --panel2:#1d1d38;
+  --gold:#c9a84c;
+  --gold-dim:#8a7233;
+  --light:#f0e8d0;
+  --dark:#1a1a2a;
+  --txt:#e6e2d4;
+  --muted:#8d8aa0;
+  --good:#5ec27a;
+  --bad:#d6604f;
+  --cell: min(11.6vw, 8vh, 46px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  overscroll-behavior:none;}
+body{display:flex;justify-content:center;}
+#app{width:100%;max-width:420px;min-height:100vh;position:relative;}
+
+/* ============================================================
+   SCREENS
+   ============================================================ */
+.screen{display:none;flex-direction:column;min-height:100vh;padding:18px;}
+.screen.active{display:flex;}
+.screen.battle-screen{height:100vh;overflow:hidden;padding:6px 8px;}
+
+h1.logo{font-size:30px;text-align:center;letter-spacing:1px;margin:30px 0 4px;
+  color:var(--gold);font-weight:800;text-shadow:0 2px 10px rgba(201,168,76,.3);}
+.logo-sub{text-align:center;color:var(--muted);margin-bottom:34px;font-size:13px;letter-spacing:3px;text-transform:uppercase;}
+h2.title{font-size:22px;color:var(--gold);margin:6px 0 16px;}
+.spacer{flex:1;}
+
+/* Buttons */
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;
+  width:100%;padding:16px;margin:7px 0;border-radius:14px;border:1px solid #2c2c4d;
+  background:linear-gradient(180deg,var(--panel2),var(--panel));color:var(--txt);
+  font-size:17px;font-weight:600;cursor:pointer;transition:.12s;}
+.btn:active{transform:scale(.98);}
+.btn.primary{background:linear-gradient(180deg,#d8b95a,var(--gold));color:#1a1500;border-color:var(--gold);}
+.btn.ghost{background:transparent;border-color:#2c2c4d;color:var(--muted);font-size:15px;padding:12px;}
+.btn.small{width:auto;padding:9px 14px;font-size:14px;margin:0;}
+.btn:disabled{opacity:.4;cursor:default;}
+.btn.danger{border-color:#5a2c2c;color:var(--bad);}
+
+.topbar{display:flex;align-items:center;gap:10px;margin-bottom:14px;}
+.topbar .back{font-size:22px;color:var(--gold);cursor:pointer;padding:4px 8px;}
+
+/* ============================================================
+   BOARD
+   ============================================================ */
+.board-wrap{display:flex;flex-direction:column;align-items:center;}
+.board{display:grid;grid-template-columns:repeat(8,var(--cell));
+  grid-template-rows:repeat(8,var(--cell));
+  border:3px solid var(--gold-dim);border-radius:6px;overflow:hidden;
+  box-shadow:0 6px 30px rgba(0,0,0,.6);touch-action:none;}
+.board.builder-board{grid-template-columns:repeat(4,var(--cell));grid-template-rows:repeat(2,var(--cell));}
+.cell{position:relative;display:flex;align-items:center;justify-content:center;
+  user-select:none;touch-action:none;}
+.cell.lite{background:#2a2a44;}
+.cell.dark{background:#1d1d33;}
+.cell .piece{width:86%;height:86%;pointer-events:none;z-index:2;
+  filter:drop-shadow(0 2px 2px rgba(0,0,0,.5));}
+.cell.sel{box-shadow:inset 0 0 0 3px var(--gold);}
+.cell.aihint{box-shadow:inset 0 0 0 3px #d6604f;animation:pulse .5s ease 3;}
+@keyframes pulse{50%{box-shadow:inset 0 0 0 5px #ff7a66;}}
+.cell.own-zone{background:#23233f;}
+/* move + capture + ability markers */
+.cell .mk{position:absolute;z-index:3;pointer-events:none;}
+.cell .mk.move{width:26%;height:26%;border-radius:50%;background:rgba(201,168,76,.55);}
+.cell .mk.cap{width:80%;height:80%;border-radius:50%;border:3px solid var(--bad);box-sizing:border-box;}
+.cell .mk.abil{width:80%;height:80%;border-radius:8px;border:3px dashed #5ec2c0;box-sizing:border-box;}
+/* shield badge */
+.cell .shield{position:absolute;bottom:2px;right:2px;font-size:calc(var(--cell)*.30);z-index:4;
+  filter:drop-shadow(0 0 2px #000);}
+.cell .frozen-badge{position:absolute;top:1px;left:1px;font-size:calc(var(--cell)*.30);z-index:4;
+  filter:drop-shadow(0 0 3px #6cf);pointer-events:none;}
+.cell .poison-badge{position:absolute;top:1px;right:1px;font-size:calc(var(--cell)*.28);z-index:4;
+  filter:drop-shadow(0 0 3px #6f6);pointer-events:none;}
+.cell .flash{position:absolute;inset:0;background:#5ec2c0;opacity:.0;z-index:5;animation:flash .5s;}
+@keyframes flash{30%{opacity:.6;}100%{opacity:0;}}
+.cell .boom{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;
+  font-size:calc(var(--cell)*.7);animation:boom .6s ease-out;}
+@keyframes boom{0%{transform:scale(.3);opacity:0;}40%{opacity:1;}100%{transform:scale(1.4);opacity:0;}}
+
+/* ============================================================
+   BATTLE HUD
+   ============================================================ */
+.hud{display:flex;flex-direction:column;height:100vh;}
+.hud-top{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 6px;}
+.turn-timer{font-size:14px;font-weight:800;color:#9ee8e6;background:#173030;border:1px solid #3a6f6d;
+  border-radius:14px;padding:3px 10px;}
+.turn-timer.low{color:#ff7a66;background:#301717;border-color:#6f3a3a;animation:tpulse .6s ease infinite;}
+@keyframes tpulse{50%{transform:scale(1.08);}}
+.turn-tag{font-size:14px;font-weight:700;padding:6px 12px;border-radius:20px;background:var(--panel2);}
+.turn-tag.white{color:var(--light);}
+.turn-tag.black{color:#b9b9e6;}
+.hud-mid{flex:1;display:flex;align-items:center;justify-content:center;}
+.hud-bottom{padding:8px 2px 4px;min-height:96px;}
+.abil-row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:8px;min-height:0;}
+.abil-btn{padding:8px 12px;border-radius:10px;border:1px solid #3a6f6d;background:#173030;
+  color:#9ee8e6;font-size:13px;font-weight:600;cursor:pointer;}
+.abil-btn:active{transform:scale(.96);}
+.battle-ctrl{display:flex;gap:8px;}
+.battle-ctrl .btn{margin:0;}
+.hint{text-align:center;color:var(--muted);font-size:12px;height:16px;}
+
+/* ============================================================
+   DECK SLOTS / BUILDER / SELECT
+   ============================================================ */
+.slot{background:var(--panel);border:1px solid #2c2c4d;border-radius:14px;padding:12px;margin:8px 0;
+  display:flex;align-items:center;gap:12px;cursor:pointer;}
+.slot:active{transform:scale(.99);}
+.slot .mini{width:76px;height:120px;display:grid;grid-template-columns:repeat(4,1fr);
+  grid-template-rows:repeat(4,1fr);gap:1px;background:#0c0c18;border-radius:6px;padding:2px;flex:none;}
+.slot .mini .mc{background:#1d1d33;border-radius:2px;display:flex;align-items:center;justify-content:center;}
+.slot .mini .mc svg{width:90%;height:90%;}
+.slot .info{flex:1;}
+.slot .info .nm{font-weight:700;font-size:16px;color:var(--gold);}
+.slot .info .meta{font-size:12px;color:var(--muted);margin-top:3px;}
+.slot.empty .info .nm{color:var(--muted);}
+
+.budget{display:flex;justify-content:space-between;align-items:center;
+  background:var(--panel);border:1px solid #2c2c4d;border-radius:12px;padding:10px 14px;margin-bottom:10px;}
+.budget b{color:var(--gold);font-size:18px;}
+.budget.over b{color:var(--bad);}
+
+.palette{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px;}
+.dcard.kslot{border-color:var(--gold);box-shadow:0 0 0 2px rgba(201,168,76,.55);
+  background:linear-gradient(180deg,#2a2342,#1d1830);}
+.dcard .kslot-tag{position:absolute;top:-7px;right:-5px;font-size:15px;filter:drop-shadow(0 1px 2px #000);}
+.pal{background:var(--panel);border:1px solid #2c2c4d;border-radius:10px;padding:6px 2px;
+  display:flex;flex-direction:column;align-items:center;cursor:pointer;position:relative;}
+.pal.active{border-color:var(--gold);box-shadow:0 0 0 2px rgba(201,168,76,.4);}
+.pal.disabled{opacity:.35;}
+.pal.locked{filter:grayscale(.85);}
+.pal .pal-lock{position:absolute;top:50%;left:50%;transform:translate(-50%,-65%);font-size:18px;filter:none;}
+.pal svg{width:34px;height:34px;}
+.pal .cost{font-size:11px;color:var(--gold);font-weight:700;margin-top:2px;}
+.pal .pnm{font-size:8px;color:var(--muted);text-align:center;line-height:1.1;height:18px;}
+.pal .palcount{position:absolute;top:3px;right:3px;font-size:10px;font-weight:800;color:#9ee8a0;
+  background:#16301c;border:1px solid #2c5a34;border-radius:7px;padding:0 4px;line-height:15px;}
+.pal .palcount.full{color:#e8c89e;background:#2a2010;border-color:#5a4a2c;}
+
+/* Deck-Tabs 1/2/3 */
+.deck-tabs{display:flex;gap:8px;justify-content:center;margin:4px 0 12px;}
+.dtab{width:48px;height:42px;border-radius:12px;border:1px solid #2c2c4d;background:var(--panel2);
+  color:var(--muted);font-size:18px;font-weight:800;cursor:pointer;}
+.dtab.on{background:linear-gradient(180deg,#d8b95a,var(--gold));color:#1a1500;border-color:var(--gold);
+  box-shadow:0 0 0 2px rgba(201,168,76,.35);}
+.dtab:active{transform:scale(.95);}
+.deckbar{display:flex;justify-content:space-between;align-items:center;background:var(--panel);
+  border:1px solid #2c2c4d;border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:12px;color:var(--muted);}
+.deckbar b{color:var(--gold);font-size:15px;}
+.deck-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:6px;}
+.dcard{aspect-ratio:3/4;background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid #2c2c4d;
+  border-radius:10px;position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+.dcard svg{width:74%;height:74%;}
+.dcard .dc-cost{position:absolute;top:-4px;left:-4px;width:20px;height:20px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#e36ff0,#a32fb0);border:1.5px solid #fff;color:#fff;
+  font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px #000;}
+.dcard.empty{border-style:dashed;opacity:.4;cursor:default;}
+.dcard.empty::after{content:'+';color:var(--muted);font-size:24px;}
+.palette-filters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center;}
+.fchip{padding:5px 10px;border-radius:16px;border:1px solid #2c2c4d;background:var(--panel2);
+  color:var(--muted);font-size:12px;font-weight:600;cursor:pointer;}
+.fchip.on{background:linear-gradient(180deg,#d8b95a,var(--gold));color:#1a1500;border-color:var(--gold);}
+.fchip.sort{margin-left:auto;border-color:#3a6f6d;color:#9ee8e6;background:#173030;}
+
+/* ============================================================
+   CAMPAIGN PATH
+   ============================================================ */
+.path{display:flex;flex-direction:column;align-items:center;gap:0;position:relative;padding:10px 0;}
+.node{width:100%;max-width:340px;background:var(--panel);border:1px solid #2c2c4d;border-radius:16px;
+  padding:14px;display:flex;gap:12px;align-items:center;position:relative;z-index:2;cursor:pointer;}
+.node.locked{opacity:.55;cursor:default;}
+.node.done{border-color:var(--good);}
+.node .av{width:54px;height:54px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+  font-size:30px;background:#0c0c18;flex:none;border:1px solid #2c2c4d;}
+.node .nbody{flex:1;}
+.node .nbody .nt{font-weight:700;color:var(--gold);font-size:16px;}
+.node .nbody .nq{font-size:12px;color:var(--muted);font-style:italic;margin-top:2px;}
+.node .nbody .nd{font-size:11px;color:var(--muted);margin-top:4px;}
+.node .badge{font-size:22px;}
+.connector{width:4px;height:26px;background:linear-gradient(var(--gold-dim),#2c2c4d);z-index:1;}
+
+/* ============================================================
+   MODAL / OVERLAY
+   ============================================================ */
+.overlay{position:fixed;inset:0;background:rgba(5,5,12,.82);display:none;
+  align-items:center;justify-content:center;z-index:50;padding:24px;}
+.overlay.active{display:flex;}
+.modal{background:var(--panel);border:1px solid var(--gold-dim);border-radius:18px;
+  padding:20px;width:100%;max-width:340px;max-height:84vh;overflow:auto;}
+.modal h3{margin:0 0 4px;color:var(--gold);font-size:20px;display:flex;align-items:center;gap:10px;}
+.modal .msvg{width:34px;height:34px;}
+.modal .row{margin:10px 0;font-size:14px;line-height:1.4;}
+.modal .row b{color:var(--gold);display:block;font-size:12px;text-transform:uppercase;letter-spacing:1px;margin-bottom:2px;}
+.modal .none{color:var(--muted);}
+
+/* Result */
+.result-card{text-align:center;margin:auto;}
+.result-card .big{font-size:34px;font-weight:800;margin-bottom:8px;}
+.result-card .big.win{color:var(--good);}
+.result-card .big.lose{color:var(--bad);}
+.result-card .quote{font-style:italic;color:var(--muted);margin:14px 0 24px;font-size:15px;}
+
+/* Coin */
+.coin{width:120px;height:120px;border-radius:50%;margin:30px auto;
+  display:flex;align-items:center;justify-content:center;font-size:50px;font-weight:800;
+  background:linear-gradient(180deg,#d8b95a,var(--gold));color:#1a1500;
+  box-shadow:0 6px 20px rgba(201,168,76,.4);}
+.coin.flipping{animation:flip .12s linear infinite;}
+@keyframes flip{50%{transform:scaleY(.1);}}
+
+.center-col{display:flex;flex-direction:column;justify-content:center;flex:1;}
+.cap-note{text-align:center;color:var(--muted);font-size:13px;margin-top:14px;line-height:1.5;}
+
+/* ============================================================
+   HOME SHELL · TABS · BOTTOM NAV
+   ============================================================ */
+#home{display:flex;flex-direction:column;height:100vh;}
+.resbar{display:flex;gap:6px;padding:10px 10px 8px;align-items:center;}
+.res{display:flex;align-items:center;gap:4px;background:var(--panel);border:1px solid #2c2c4d;
+  border-radius:20px;padding:5px 10px;font-size:13px;font-weight:700;color:var(--txt);}
+.res .ricon{font-size:14px;}
+.res.rank{background:linear-gradient(180deg,#2a2342,#1d1830);border-color:var(--gold-dim);color:var(--gold);cursor:pointer;margin-right:auto;}
+.tabview{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 14px 14px;}
+.tab{display:none;flex-direction:column;animation:fade .2s;}
+.tab.active{display:flex;}
+@keyframes fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;}}
+.sub-head{font-size:13px;color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:16px 2px 8px;}
+.muted-s{color:var(--muted);font-size:12px;font-weight:400;}
+
+.bottomnav{display:flex;background:linear-gradient(180deg,#15152a,#0c0c18);border-top:1px solid #2c2c4d;
+  padding:6px 4px calc(6px + env(safe-area-inset-bottom));}
+.bottomnav button{flex:1;background:none;border:none;color:var(--muted);display:flex;flex-direction:column;
+  align-items:center;gap:2px;padding:6px 0;cursor:pointer;border-radius:12px;}
+.bottomnav button .ni{font-size:22px;filter:grayscale(.4) opacity(.7);}
+.bottomnav button .nl{font-size:10px;font-weight:600;}
+.bottomnav button.on{color:var(--gold);}
+.bottomnav button.on .ni{filter:none;transform:translateY(-1px);}
+.bottomnav button.center .ni{font-size:26px;}
+.bottomnav button.center{margin-top:-10px;}
+.bottomnav button.center.on .ni{filter:drop-shadow(0 0 6px rgba(201,168,76,.6));}
+
+/* Battle home */
+.logo.small{font-size:22px;margin:6px 0 10px;}
+.rankbar{background:var(--panel);border:1px solid #2c2c4d;border-radius:12px;padding:10px 12px;margin-bottom:12px;}
+.rankbar-top{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:6px;}
+.rankbar-top span:first-child{color:var(--gold);font-weight:700;}
+.rankbar-track{height:8px;background:#0c0c18;border-radius:6px;overflow:hidden;}
+.rankbar-fill{height:100%;background:linear-gradient(90deg,var(--gold-dim),var(--gold));border-radius:6px;transition:width .4s;}
+.arena{background:linear-gradient(180deg,#21314a,#16223a);border:1px solid #2c4060;border-radius:16px;
+  padding:22px;text-align:center;margin-bottom:14px;}
+.arena-art{font-size:64px;line-height:1;filter:drop-shadow(0 4px 8px rgba(0,0,0,.5));}
+.arena-name{margin-top:8px;color:#bcd2f0;font-weight:600;font-size:13px;}
+.modeswitch{display:flex;align-items:center;gap:8px;margin-bottom:12px;}
+.modeswitch .arrow{width:44px;height:44px;border-radius:12px;border:1px solid #2c2c4d;background:var(--panel2);
+  color:var(--gold);font-size:24px;cursor:pointer;flex:none;}
+.modeswitch .arrow:active{transform:scale(.94);}
+.mode-mid{flex:1;text-align:center;background:var(--panel);border:1px solid #2c2c4d;border-radius:12px;padding:8px;}
+.mode-name{font-weight:800;font-size:17px;color:var(--gold);}
+.mode-desc{font-size:11px;color:var(--muted);margin-top:2px;}
+.big-play{font-size:20px;padding:18px;}
+#chest-banner{margin-top:12px;}
+.chest-cta{display:flex;align-items:center;gap:12px;background:linear-gradient(180deg,#2a2342,#1d1830);
+  border:1px solid var(--gold-dim);border-radius:14px;padding:12px 14px;cursor:pointer;}
+.chest-cta .ce{font-size:34px;}
+.chest-cta .ct{flex:1;}
+.chest-cta .ct b{color:var(--gold);}
+.chest-cta .cgo{color:var(--gold);font-size:22px;}
+
+/* Collection */
+.collection{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+.coll{background:var(--panel);border:1px solid #2c2c4d;border-radius:10px;padding:6px 2px;
+  display:flex;flex-direction:column;align-items:center;position:relative;cursor:pointer;}
+.coll svg{width:38px;height:38px;}
+.coll .cc{font-size:10px;color:var(--gold);font-weight:700;}
+.coll .cnm{font-size:8px;color:var(--muted);text-align:center;line-height:1.1;height:18px;}
+.coll.locked{opacity:.45;filter:grayscale(.8);}
+.coll.locked::after{content:'🔒';position:absolute;top:50%;left:50%;transform:translate(-50%,-60%);font-size:20px;filter:none;}
+
+/* Shop / Social / Events */
+.card-tile.big{font-size:40px;}
+.shop-feature,.social-card,.event-banner{display:flex;gap:12px;align-items:center;background:var(--panel);
+  border:1px solid #2c2c4d;border-radius:14px;padding:14px;margin-bottom:10px;font-size:13px;color:var(--txt);}
+.social-card{flex-direction:column;text-align:center;}
+.sc-name{font-weight:700;color:var(--gold);}
+.shop-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px;}
+.shop-item{background:var(--panel);border:1px solid #2c2c4d;border-radius:14px;padding:14px 8px;text-align:center;position:relative;}
+.shop-item .ci{font-size:34px;}
+.shop-item .cn{font-size:12px;font-weight:600;margin-top:4px;}
+.shop-item .cp{font-size:12px;color:var(--gold);font-weight:700;margin-top:2px;}
+.shop-item .soon{position:absolute;top:6px;right:6px;font-size:9px;background:#2c2c4d;color:var(--muted);padding:2px 6px;border-radius:8px;}
+.ladder{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid #2c2c4d;
+  border-radius:10px;padding:8px 12px;margin-bottom:6px;}
+.ladder.cur{border-color:var(--gold);}
+.ladder .lmedal{font-size:22px;}
+.ladder .lname{flex:1;font-weight:700;}
+.ladder .lmin{color:var(--muted);font-size:12px;}
+
+/* Truhen-Slots (Echtzeit-Timer) */
+.slot-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+.cslot{aspect-ratio:3/4;border-radius:12px;border:1px solid #2c2c4d;background:var(--panel);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;cursor:pointer;padding:6px 2px;}
+.cslot.empty{border-style:dashed;opacity:.5;cursor:default;}
+.cslot .cs-plus{font-size:22px;color:var(--muted);line-height:1;}
+.cslot .cs-box{width:38px;height:38px;border-radius:7px;border:2px solid var(--rar,#888);
+  background:repeating-conic-gradient(#11324a 0 25%, #d8e2ee 0 50%) 0 0/14px 14px;background-color:#0e2436;box-shadow:0 0 10px var(--rar,#888);}
+.cslot .cs-lbl{font-size:9px;font-weight:700;color:var(--muted);text-align:center;line-height:1.1;}
+.cslot.locked .cs-lbl{color:#9ee8e6;}
+.cslot.unlocking .cs-lbl{color:var(--gold);}
+.cslot.ready{border-color:var(--good);box-shadow:0 0 0 2px rgba(94,194,122,.4);animation:welcomePulse 1.4s ease-in-out infinite;}
+.cslot.ready .cs-lbl{color:var(--good);}
+/* Tagesquests + Serie */
+.quest{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid #2c2c4d;border-radius:12px;padding:10px 12px;margin-bottom:8px;}
+.quest.done{border-color:var(--gold);}
+.quest.claimed{opacity:.55;}
+.quest .q-body{flex:1;min-width:0;}
+.quest .q-desc{font-size:14px;font-weight:600;}
+.quest .q-meta{font-size:11px;color:var(--muted);margin-top:4px;}
+.quest .q-claim{white-space:nowrap;}
+.q-track{height:8px;background:#0c0c18;border-radius:5px;overflow:hidden;}
+.quest .q-track{margin:5px 0 0;}
+.q-fill{height:100%;background:linear-gradient(90deg,var(--gold-dim),var(--gold));border-radius:5px;transition:width .4s;}
+.q-fill.crown{background:linear-gradient(90deg,#a36fd0,#e0b94e);}
+.streak-row{display:flex;justify-content:space-between;font-size:14px;background:var(--panel);border:1px solid #2c2c4d;border-radius:12px;padding:10px 14px;}
+.streak-row b{color:var(--gold);}
+
+/* Chest opening — zusammengeklapptes Schachbrett */
+.chest-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;text-align:center;padding:10px;overflow-y:auto;}
+.chest-title{font-size:24px;color:var(--gold);font-weight:800;}
+.chest-sub{color:var(--muted);margin:6px 0 22px;}
+.chestbox{--rar:#e0b94e;--rarglow:rgba(224,185,78,.5);--sq1:#11324a;--sq2:#d8e2ee;--cbg:#0e2436;--rim:3px;
+  width:170px;height:170px;position:relative;cursor:pointer;perspective:600px;
+  filter:drop-shadow(0 0 22px var(--rarglow));animation:chestIdle 1.6s ease-in-out infinite;}
+@keyframes chestIdle{50%{transform:translateY(-7px);}}
+.cb-half{position:absolute;left:0;width:100%;height:50%;border:var(--rim) solid var(--rar);
+  background:repeating-conic-gradient(var(--sq1) 0 25%, var(--sq2) 0 50%) 0 0/40px 40px;
+  background-color:var(--cbg);transform-origin:center; backface-visibility:hidden;transition:transform .6s ease, opacity .6s ease;}
+.cb-half.top{top:0;border-bottom:none;border-radius:14px 14px 0 0;}
+.cb-half.bottom{bottom:0;border-top:none;border-radius:0 0 14px 14px;}
+.cb-clasp{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:3;font-size:30px;
+  filter:drop-shadow(0 1px 3px #000);transition:opacity .3s;}
+.cb-flash{position:absolute;inset:0;border-radius:14px;background:radial-gradient(circle,#fff,transparent 60%);opacity:0;z-index:2;}
+.chestbox.opening{animation:chestShake .5s ease;}
+@keyframes chestShake{20%{transform:rotate(-5deg);}60%{transform:rotate(5deg);}}
+.chestbox.opened .cb-half.top{transform:rotateX(118deg);opacity:.15;}
+.chestbox.opened .cb-half.bottom{transform:rotateX(-118deg);opacity:.15;}
+.chestbox.opened .cb-clasp{opacity:0;}
+.chestbox.opened .cb-flash{animation:cbFlash .6s ease;}
+@keyframes cbFlash{0%{opacity:0;}30%{opacity:.9;}100%{opacity:0;}}
+/* Rarität-Glanz: Sheen-Sweep (Silber/Gold/Legendär), Gold-Puls, Legendär-Aura */
+.cb-sheen{position:absolute;inset:0;border-radius:14px;overflow:hidden;pointer-events:none;z-index:2;opacity:0;}
+.chestbox.t-silver .cb-sheen,.chestbox.t-gold .cb-sheen,.chestbox.t-legendary .cb-sheen{opacity:1;}
+.cb-sheen::after{content:'';position:absolute;top:-60%;left:-40%;width:36%;height:220%;transform:rotate(18deg);
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.6),transparent);animation:cbSheen 2.8s ease-in-out infinite;}
+@keyframes cbSheen{0%{left:-40%;}55%,100%{left:135%;}}
+.chestbox.opened .cb-sheen{opacity:0;}
+.chestbox.t-gold:not(.opening){animation:chestIdle 1.6s ease-in-out infinite, cbGlow 2.2s ease-in-out infinite;}
+.chestbox.t-legendary:not(.opening){animation:chestIdle 1.4s ease-in-out infinite, cbGlow 1.7s ease-in-out infinite;}
+@keyframes cbGlow{0%,100%{filter:drop-shadow(0 0 18px var(--rarglow));}50%{filter:drop-shadow(0 0 36px var(--rarglow));}}
+.chestbox.t-legendary::before{content:'';position:absolute;inset:-12px;border-radius:26px;z-index:-1;
+  background:conic-gradient(from 0deg,#e36ff0,#6f8cf0,#f06fc3,#b06ff0,#e36ff0);filter:blur(13px);opacity:.6;
+  animation:cbAura 3.6s linear infinite;}
+@keyframes cbAura{to{transform:rotate(360deg);}}
+/* Truhen-Optionen (Auswahl) */
+.chest-options{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:18px;max-width:420px;}
+.chest-options .fcard{max-width:104px;flex:0 0 auto;width:104px;}
+.chest-options .fcard.picked{outline:3px solid var(--gold);outline-offset:1px;border-radius:14px;}
+/* Truhen-Chips auf Battle-Home */
+.chest-row{display:flex;gap:10px;flex-wrap:wrap;}
+.chest-chip{--rar:#e0b94e;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;}
+.chest-chip .cc-box{width:46px;height:46px;border-radius:8px;border:2px solid var(--rar);
+  background:repeating-conic-gradient(var(--sq1,#11324a) 0 25%, var(--sq2,#d8e2ee) 0 50%) 0 0/16px 16px;
+  background-color:var(--cbg,#0e2436);box-shadow:0 0 12px var(--rar);
+  display:flex;align-items:center;justify-content:center;font-size:20px;filter:drop-shadow(0 1px 2px #000);}
+.chest-chip .cc-n{font-size:11px;font-weight:700;color:var(--txt);}
+.chest-chip:active{transform:scale(.95);}
+.reveal{margin-top:20px;min-height:0;}
+.reveal.show{min-height:170px;}
+.reveal-card{display:inline-flex;flex-direction:column;align-items:center;gap:6px;
+  background:linear-gradient(180deg,#2a2342,#1d1830);border:2px solid var(--gold);border-radius:16px;
+  padding:16px 22px;animation:pop .5s;}
+@keyframes pop{0%{transform:scale(.4);opacity:0;}70%{transform:scale(1.1);}100%{transform:scale(1);opacity:1;}}
+.reveal-card svg{width:70px;height:70px;}
+.reveal-card .rcn{font-weight:800;color:var(--gold);font-size:18px;}
+.reveal-card .rcd{font-size:12px;color:var(--muted);max-width:220px;}
+.reveal-card .rnew{background:var(--good);color:#06210f;font-size:10px;font-weight:800;padding:2px 8px;border-radius:8px;}
+.reward-box{display:inline-block;background:linear-gradient(180deg,#2a2342,#1d1830);border:1px solid var(--gold-dim);
+  border-radius:12px;padding:10px 16px;margin:14px auto 0;color:var(--gold);font-weight:700;font-size:15px;}
+
+/* Erststart-Draft */
+.overlay.draft{background:rgba(5,5,12,.72);flex-direction:column;justify-content:space-between;padding:10px;}
+.draft-top,.draft-bottom{width:100%;max-width:420px;text-align:center;font-size:13px;color:var(--txt);
+  background:rgba(13,13,26,.8);border:1px solid #2c2c4d;border-radius:12px;padding:8px;min-height:48px;
+  display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;flex:none;}
+.draft-top b{color:#b9b9e6;} .draft-bottom b{color:var(--gold);}
+.draft-mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:8px;width:100%;max-width:420px;overflow-y:auto;padding:8px 0;}
+.draft-title{font-size:17px;font-weight:800;color:var(--gold);text-align:center;}
+.draft-sub{font-size:13px;color:var(--txt);text-align:center;margin-bottom:2px;}
+.draft-options{display:flex;flex-direction:row;gap:8px;width:100%;justify-content:center;align-items:stretch;}
+/* FC-Stil Karte */
+.fcard{flex:1;min-width:0;max-width:140px;position:relative;cursor:pointer;border-radius:14px;
+  padding:2px;background:linear-gradient(150deg,#1ed6c6,#0b6f78 45%,#073b45);
+  box-shadow:0 6px 18px rgba(0,0,0,.5);transition:transform .6s ease, opacity .6s ease;}
+.fcard:active{transform:scale(.97);}
+.fcard-inner{background:linear-gradient(180deg,#0e2a2e,#0a1820);border-radius:12px;
+  display:flex;flex-direction:column;align-items:center;padding:8px 6px 7px;height:100%;position:relative;overflow:hidden;}
+.fcard-inner::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 50% 32%, rgba(94,226,210,.18), transparent 60%);}
+.fcard-top{position:absolute;top:6px;left:7px;z-index:2;display:flex;flex-direction:column;align-items:center;line-height:1;}
+.fcard-cost{font-size:24px;font-weight:900;color:#eafffb;text-shadow:0 1px 3px #000;}
+.fcard-cost small{font-size:9px;}
+.fcard-cls{font-size:13px;color:#7fe6da;margin-top:1px;}
+.fcard-art{height:60px;display:flex;align-items:flex-end;justify-content:center;margin-top:14px;z-index:1;}
+.fcard-art svg{width:58px;height:58px;filter:drop-shadow(0 3px 4px rgba(0,0,0,.5));}
+.fcard-name{z-index:1;font-size:13px;font-weight:800;color:#eafffb;margin-top:4px;text-align:center;
+  border-top:1px solid rgba(126,230,218,.4);width:100%;padding-top:4px;}
+.fcard-info{z-index:1;width:100%;margin-top:5px;display:flex;flex-direction:column;gap:3px;}
+.fcard-move{font-size:8.5px;color:#bfe9e4;line-height:1.2;text-align:center;}
+.fcard-tag{font-size:8px;color:#0a1820;background:#7fe6da;border-radius:6px;padding:2px 4px;line-height:1.15;text-align:center;font-weight:700;}
+.fcard-tag.act{background:#e0b94e;}
+.fcard-desc{font-size:8px;color:#a7ddd6;line-height:1.25;text-align:center;margin-top:1px;padding:0 2px;}
+.fcard.chosen{transform:translateY(200px) scale(.5);opacity:0;}
+.fcard.toenemy{transform:translateY(-340px) scale(.45);opacity:0;}
+.fcard.discard{opacity:0;transform:scale(.8);}
+.dchip{display:inline-block;width:30px;height:30px;vertical-align:middle;}
+.dchip svg{width:100%;height:100%;}
+
+/* Startscreen */
+#screen-welcome{align-items:center;justify-content:center;text-align:center;overflow:hidden;position:relative;}
+.welcome-bg{position:absolute;inset:0;background:
+  radial-gradient(circle at 50% 30%, rgba(201,168,76,.16), transparent 60%),
+  radial-gradient(circle at 50% 100%, rgba(94,80,180,.18), transparent 55%);}
+.welcome-wrap{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:6px;}
+.welcome-crown{font-size:72px;line-height:1;color:var(--gold);filter:drop-shadow(0 0 18px rgba(201,168,76,.6));
+  animation:crownFloat 3s ease-in-out infinite;}
+@keyframes crownFloat{50%{transform:translateY(-10px) rotate(-3deg);}}
+.welcome-logo{font-size:46px;line-height:.95;font-weight:900;letter-spacing:2px;margin:8px 0 0;
+  background:linear-gradient(180deg,#f3dd92,#c9a84c);-webkit-background-clip:text;background-clip:text;color:transparent;
+  text-shadow:0 2px 16px rgba(201,168,76,.25);}
+.welcome-tag{color:var(--muted);letter-spacing:3px;text-transform:uppercase;font-size:12px;margin-top:8px;}
+.welcome-pitch{color:var(--txt);font-size:14px;line-height:1.5;max-width:300px;margin:18px 0 8px;}
+.welcome-btn{max-width:300px;font-size:18px;padding:16px;margin-top:14px;
+  box-shadow:0 0 24px rgba(201,168,76,.45);animation:welcomePulse 1.8s ease-in-out infinite;}
+@keyframes welcomePulse{50%{box-shadow:0 0 36px rgba(201,168,76,.75);}}
+
+/* Tutorial-Coach */
+#coach-bubble{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:92%;max-width:380px;z-index:45;
+  background:linear-gradient(180deg,#2a2342,#1d1830);border:1px solid var(--gold);border-radius:14px;
+  padding:14px 16px;display:none;box-shadow:0 12px 40px rgba(0,0,0,.7);}
+#coach-bubble.show{display:block;animation:pop .3s;}
+.coach-head{font-size:12px;font-weight:800;color:var(--gold);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;}
+.coach-text{font-size:13px;line-height:1.45;color:var(--txt);}
+.coach-text b{color:var(--gold);}
+#coach-next{display:block;width:auto;margin:10px 0 0 auto;padding:8px 16px;}
+
+/* ============================================================
+   ELIXIER + HAND (Battle-Loop)
+   ============================================================ */
+.elixir-bar{position:relative;height:18px;border-radius:9px;background:#2a1233;border:1px solid #5a2c6a;
+  overflow:hidden;margin:4px 2px 8px;}
+.elixir-fill{height:100%;background:linear-gradient(90deg,#c44ad6,#e36ff0);transition:width .25s;border-radius:9px;}
+.elixir-num{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:12px;font-weight:800;
+  color:#fff;text-shadow:0 1px 2px #000;}
+.hand-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px;min-height:62px;}
+.hand-card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid #2c2c4d;border-radius:10px;
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3px 0 2px;cursor:pointer;}
+.hand-card svg{width:38px;height:38px;}
+.hand-card .hc-cost{position:absolute;top:-4px;left:-4px;width:20px;height:20px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#e36ff0,#a32fb0);border:1.5px solid #fff;color:#fff;
+  font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px #000;}
+.hand-card .hc-nm{font-size:8px;color:var(--muted);line-height:1;}
+.hand-card.sel{border-color:var(--gold);box-shadow:0 0 0 2px rgba(201,168,76,.5);transform:translateY(-3px);}
+.hand-card.cant{opacity:.4;filter:grayscale(.6);}
+.hand-card.kingcard{border-color:var(--gold);background:linear-gradient(180deg,#2a2342,#1d1830);}
+.hand-card.kingcard.sel{box-shadow:0 0 0 2px var(--gold),0 0 12px rgba(201,168,76,.6);}
+.hand-card.empty{opacity:.25;cursor:default;border-style:dashed;}
+/* König-HP-Herzen */
+.cell .kinghp{position:absolute;top:0;left:0;right:0;text-align:center;font-size:calc(var(--cell)*.22);
+  line-height:1;z-index:5;pointer-events:none;text-shadow:0 1px 2px #000;letter-spacing:-1px;}
+.cell.deployable{box-shadow:inset 0 0 0 2px rgba(94,194,192,.6);}
+.cell .sick{position:absolute;bottom:2px;left:2px;font-size:calc(var(--cell)*.26);z-index:5;pointer-events:none;opacity:.85;}
+
+/* ============================================================
+   FX / JUICE — Schlag-, Zug-, Deploy-Animationen, Treffer, Konfetti
+   ============================================================ */
+#fx-layer{position:fixed;inset:0;pointer-events:none;z-index:60;overflow:hidden;}
+.fx-death{position:fixed;display:flex;align-items:center;justify-content:center;z-index:61;
+  animation:fxDeath .5s ease-out forwards;}
+.fx-death svg{width:84%;height:84%;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6));}
+@keyframes fxDeath{0%{transform:scale(1) rotate(0);opacity:1;}
+  35%{transform:scale(1.18) rotate(-12deg);opacity:1;}
+  100%{transform:scale(.15) rotate(160deg);opacity:0;}}
+.fx-burst{position:fixed;width:0;height:0;z-index:62;}
+.fx-burst i{position:absolute;left:-3px;top:-3px;width:6px;height:6px;border-radius:50%;
+  background:radial-gradient(circle,#fff,#ffd36b 60%,#e8a13a);
+  transform:rotate(var(--a)) translateX(2px);animation:fxBurst .5s ease-out forwards;}
+@keyframes fxBurst{0%{opacity:1;transform:rotate(var(--a)) translateX(2px) scale(1);}
+  100%{opacity:0;transform:rotate(var(--a)) translateX(30px) scale(.2);}}
+@keyframes fxDrop{0%{transform:translateY(-16px) scale(.35);opacity:.2;}
+  60%{transform:translateY(2px) scale(1.12);opacity:1;}100%{transform:translateY(0) scale(1);}}
+.screen.battle-screen.shake{animation:fxShake .42s ease;}
+@keyframes fxShake{0%,100%{transform:translate(0,0);}
+  15%{transform:translate(-6px,3px);}30%{transform:translate(5px,-4px);}
+  45%{transform:translate(-5px,-2px);}60%{transform:translate(4px,3px);}
+  75%{transform:translate(-3px,2px);}90%{transform:translate(2px,-1px);}}
+.fx-redflash{position:fixed;inset:0;z-index:60;pointer-events:none;
+  background:radial-gradient(circle at 50% 45%,transparent 35%,rgba(214,96,79,.55) 100%);
+  animation:fxRed .5s ease-out forwards;}
+@keyframes fxRed{0%{opacity:0;}25%{opacity:1;}100%{opacity:0;}}
+.fx-turn{position:fixed;top:34%;left:50%;z-index:63;
+  font-size:24px;font-weight:900;letter-spacing:1px;padding:8px 22px;border-radius:14px;
+  background:rgba(13,13,26,.82);box-shadow:0 6px 22px rgba(0,0,0,.5);white-space:nowrap;
+  animation:fxTurn .9s ease forwards;}
+.fx-turn.white{color:#f3dd92;border:1px solid var(--gold-dim);}
+.fx-turn.black{color:#c7c7f5;border:1px solid #4a4a7a;}
+@keyframes fxTurn{0%{opacity:0;transform:translate(-50%,0) scale(.7);}
+  18%{opacity:1;transform:translate(-50%,0) scale(1.05);}
+  78%{opacity:1;transform:translate(-50%,0) scale(1);}
+  100%{opacity:0;transform:translate(-50%,0) scale(1);}}
+.elixir-bar.pulse{animation:fxElixir .5s ease;}
+@keyframes fxElixir{0%{box-shadow:0 0 0 0 rgba(227,111,240,0);}
+  40%{box-shadow:0 0 10px 2px rgba(227,111,240,.8);}100%{box-shadow:0 0 0 0 rgba(227,111,240,0);}}
+.fx-confetti{position:fixed;top:-14px;width:9px;height:14px;border-radius:2px;z-index:61;
+  animation:fxConf 2.3s ease-in forwards;}
+@keyframes fxConf{0%{opacity:1;transform:translate(0,0) rotate(0);}
+  100%{opacity:.85;transform:translate(var(--x,0),106vh) rotate(540deg);}}
+/* Ringe / Emoji / Schockwelle / Karten-Flug / Treffer-Punch */
+.fx-ring{position:fixed;width:10px;height:10px;border:3px solid #fff;border-radius:50%;z-index:61;
+  transform:translate(-50%,-50%);animation:fxRing .5s ease-out forwards;}
+@keyframes fxRing{0%{opacity:.9;transform:translate(-50%,-50%) scale(.4);}
+  100%{opacity:0;transform:translate(-50%,-50%) scale(4.2);}}
+.fx-emoji{position:fixed;display:flex;align-items:center;justify-content:center;z-index:62;
+  font-size:calc(var(--cell)*.7);animation:boom .6s ease-out;}
+.fx-shock{position:fixed;width:14px;height:14px;border:4px solid #ffb24a;border-radius:50%;z-index:61;
+  box-shadow:0 0 16px #ff8a4a;transform:translate(-50%,-50%);animation:fxShockA .55s ease-out forwards;}
+@keyframes fxShockA{0%{opacity:1;transform:translate(-50%,-50%) scale(.3);}
+  100%{opacity:0;transform:translate(-50%,-50%) scale(6);}}
+@keyframes fxPunch{0%{transform:scale(1);}45%{transform:scale(1.28);}100%{transform:scale(1);}}
+.fx-cardfly{position:fixed;z-index:63;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(180deg,#2a2342,#1d1830);border:1px solid var(--gold);border-radius:8px;padding:4px;
+  box-shadow:0 4px 14px rgba(0,0,0,.5);}
+.fx-cardfly svg{width:80%;height:80%;}
+/* Auswahl-Lift + pulsierende Zielmarker */
+.cell.sel .piece{transform:translateY(-3px) scale(1.07);filter:drop-shadow(0 5px 4px rgba(0,0,0,.6));transition:transform .1s;}
+.cell .mk.move{animation:mkPulse 1.1s ease-in-out infinite;}
+.cell .mk.cap{animation:mkPulseCap 1.1s ease-in-out infinite;}
+@keyframes mkPulse{50%{transform:scale(1.4);opacity:.65;}}
+@keyframes mkPulseCap{50%{transform:scale(1.07);opacity:.6;}}
+#sound-toggle{cursor:pointer;font-size:18px;padding:2px 6px;user-select:none;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ============ STARTSCREEN (Erststart) ============ -->
+  <div class="screen" id="screen-welcome">
+    <div class="welcome-bg"></div>
+    <div class="welcome-wrap">
+      <div class="welcome-crown">♛</div>
+      <h1 class="welcome-logo">CHESS<br>ROYALE</h1>
+      <div class="welcome-tag">Schach trifft Clash Royale</div>
+      <div class="welcome-pitch">Baue eine Armee aus Schachfiguren mit Spezialkräften, setze sie live aufs Brett — und stürme den gegnerischen König.</div>
+      <button class="btn primary welcome-btn" onclick="startFirstDraft()">⚔️ Abenteuer starten</button>
+    </div>
+  </div>
+
+  <!-- Tutorial-Coach-Sprechblase -->
+  <div id="coach-bubble">
+    <div class="coach-head">💡 Tipp</div>
+    <div class="coach-text" id="coach-text"></div>
+    <button class="btn primary small" id="coach-next" onclick="coachNext()">Verstanden ›</button>
+  </div>
+
+  <!-- ============ HOME SHELL (Tab-Navigation) ============ -->
+  <div id="home">
+    <!-- Ressourcen-Leiste -->
+    <div class="resbar">
+      <div class="res rank" id="res-rank" onclick="showTab('events')"><span class="ricon">🏅</span><span id="res-rankname">Holz</span></div>
+      <div class="res"><span class="ricon">🏆</span><span id="res-trophies">0</span></div>
+      <div class="res"><span class="ricon">🪙</span><span id="res-gold">0</span></div>
+      <div class="res"><span class="ricon">💎</span><span id="res-gems">0</span></div>
+    </div>
+
+    <div class="tabview">
+      <!-- SHOP -->
+      <div class="tab" id="tab-shop">
+        <h2 class="title">Shop</h2>
+        <div class="shop-feature">
+          <div class="card-tile big">🛒</div>
+          <div>Willkommen im Shop! Hier kannst du bald Truhen und Kosmetik kaufen.</div>
+        </div>
+        <div class="shop-grid">
+          <div class="shop-item"><div class="ci">📦</div><div class="cn">Schachbrett-Truhe</div><div class="cp">80 🪙</div><div class="soon">Bald</div></div>
+          <div class="shop-item"><div class="ci">🎨</div><div class="cn">Brett-Skin</div><div class="cp">200 💎</div><div class="soon">Bald</div></div>
+          <div class="shop-item"><div class="ci">👑</div><div class="cn">Königs-Skin</div><div class="cp">350 💎</div><div class="soon">Bald</div></div>
+          <div class="shop-item"><div class="ci">✨</div><div class="cn">Emote-Paket</div><div class="cp">120 💎</div><div class="soon">Bald</div></div>
+        </div>
+      </div>
+
+      <!-- KARTEN — Deckbuilder (Clash-Royale-Stil, reine Kartenliste) -->
+      <div class="tab" id="tab-cards">
+        <div class="deck-tabs" id="deck-tabs"></div>
+        <div class="deckbar">
+          <span>Karten <b id="deck-count">0/8</b></span>
+          <span>König immer dabei 👑</span>
+          <span>Ø <b id="deck-avg">0.0</b> 💧</span>
+        </div>
+        <div class="deck-cards" id="deck-cards"></div>
+        <div class="hint" id="builder-hint" style="margin:6px 0;"></div>
+        <div style="display:flex;gap:8px;margin-bottom:4px;">
+          <button class="btn danger small" style="flex:1" onclick="clearBuilder()">Deck leeren</button>
+        </div>
+        <div class="sub-head">Sammlung <span id="coll-count" class="muted-s"></span></div>
+        <div class="palette-filters" id="palette-filters"></div>
+        <div class="palette" id="builder-palette"></div>
+      </div>
+
+      <!-- BATTLE (Home, Standard) -->
+      <div class="tab active" id="tab-battle">
+        <h1 class="logo small">♛ CHESS ROYALE ♛</h1>
+        <div class="rankbar">
+          <div class="rankbar-top"><span id="rb-rank">Holz</span><span id="rb-next"></span></div>
+          <div class="rankbar-track"><div class="rankbar-fill" id="rb-fill"></div></div>
+        </div>
+        <div class="arena" onclick="go('arenas')" style="cursor:pointer">
+          <div class="arena-art">♟️</div>
+          <div class="arena-name" id="arena-name">Arena 1 · Mühlental</div>
+          <div style="font-size:11px;color:var(--gold);margin-top:4px">🗺️ Alle Arenen ansehen ›</div>
+        </div>
+        <!-- Modus-Wähler -->
+        <div class="modeswitch">
+          <button class="arrow" onclick="cycleMode(-1)">‹</button>
+          <div class="mode-mid">
+            <div class="mode-name" id="mode-name">Online PvP</div>
+            <div class="mode-desc" id="mode-desc">Rangkampf gegen Gegner</div>
+          </div>
+          <button class="arrow" onclick="cycleMode(1)">›</button>
+        </div>
+        <button class="btn primary big-play" onclick="startSelectedMode()">⚔️ KÄMPFEN</button>
+        <div id="chest-banner"></div>
+      </div>
+
+      <!-- SOZIAL -->
+      <div class="tab" id="tab-social">
+        <h2 class="title">Sozial</h2>
+        <div class="social-card">
+          <div class="card-tile big">👥</div>
+          <div class="sc-name">Freunde</div>
+          <div class="muted-s">Lade Freunde ein und fordere sie heraus.</div>
+          <button class="btn ghost" disabled>Freund hinzufügen — Bald</button>
+        </div>
+        <div class="social-card">
+          <div class="card-tile big">🛡️</div>
+          <div class="sc-name">Clan</div>
+          <div class="muted-s">Tritt einem Clan bei und sammelt zusammen.</div>
+          <button class="btn ghost" disabled>Clan suchen — Bald</button>
+        </div>
+      </div>
+
+      <!-- EVENTS -->
+      <div class="tab" id="tab-events">
+        <h2 class="title">Events & Rangliste</h2>
+        <div class="event-banner"><div class="card-tile big">🏵️</div><div><b>Saison 1</b><div class="muted-s">Steig im Rang auf und verdiene Schachbrett-Truhen!</div></div></div>
+        <div class="sub-head">Tagesquests <span class="muted-s" id="quest-reset"></span></div>
+        <div id="quest-list"></div>
+        <div class="sub-head">Siegesserie</div>
+        <div id="streak-box"></div>
+        <div class="sub-head">Ränge</div>
+        <div id="rank-ladder"></div>
+        <div class="sub-head" style="margin-top:22px">Spielstand</div>
+        <button class="btn danger small" style="width:100%" onclick="resetGame()">🗑️ Spielstand zurücksetzen (Tutorial erneut)</button>
+        <div class="muted-s" style="margin-top:6px;text-align:center">Löscht Sammlung, Trophäen, Decks & Fortschritt — startet von vorne.</div>
+      </div>
+    </div>
+
+    <!-- Bottom-Navigation -->
+    <div class="bottomnav">
+      <button data-tab="shop"   onclick="showTab('shop')"><span class="ni">🛒</span><span class="nl">Shop</span></button>
+      <button data-tab="cards"  onclick="showTab('cards')"><span class="ni">🃏</span><span class="nl">Karten</span></button>
+      <button data-tab="battle" class="center on" onclick="showTab('battle')"><span class="ni">⚔️</span><span class="nl">Kämpfen</span></button>
+      <button data-tab="social" onclick="showTab('social')"><span class="ni">👥</span><span class="nl">Sozial</span></button>
+      <button data-tab="events" onclick="showTab('events')"><span class="ni">🏵️</span><span class="nl">Events</span></button>
+    </div>
+  </div>
+
+  <!-- KAMPAGNE PFAD -->
+  <div class="screen" id="screen-campaign">
+    <div class="topbar"><span class="back" onclick="go('battle')">‹</span><h2 class="title">Kampagne</h2></div>
+    <div class="path" id="campaign-path"></div>
+  </div>
+
+  <!-- DECK AUSWAHL -->
+  <div class="screen" id="screen-deckselect">
+    <div class="topbar"><span class="back" onclick="cancelDeckSelect()">‹</span><h2 class="title" id="deckselect-title">Deck wählen</h2></div>
+    <div id="deckselect-list"></div>
+  </div>
+
+  <!-- KAMPF -->
+  <div class="screen battle-screen" id="screen-battle">
+    <div class="hud">
+      <div class="hud-top">
+        <span class="back" style="color:var(--gold);cursor:pointer;font-size:22px" onclick="quitBattle()">✕</span>
+        <span class="turn-tag" id="turn-tag">—</span>
+        <span class="turn-timer" id="turn-timer" style="display:none">⏱ 30</span>
+        <span style="font-size:13px;color:var(--muted)" id="battle-sub"></span>
+        <span id="sound-toggle" onclick="toggleSound()">🔊</span>
+      </div>
+      <div class="hud-mid"><div class="board-wrap"><div class="board" id="battle-board"></div></div></div>
+      <div class="hud-bottom">
+        <div class="abil-row" id="abil-row"></div>
+        <div class="hint" id="battle-hint">Dein Zug.</div>
+        <div class="elixir-bar"><div class="elixir-fill" id="elixir-fill"></div><span class="elixir-num" id="elixir-num">5</span></div>
+        <div class="hand-row" id="hand-row"></div>
+        <div class="battle-ctrl">
+          <button class="btn ghost small" style="flex:1" onclick="cancelSelection()">Abbrechen</button>
+          <button class="btn small" style="flex:2" id="endturn-btn" onclick="endTurnManual()">Zug beenden ⟳</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ERSTSTART-DRAFT (auf dem Schlachtfeld) -->
+  <div class="overlay draft" id="draft-overlay">
+    <div class="draft-top">🤖 <b id="draft-enemy-name">Strohpuppe</b> bekommt: <span id="draft-enemy">—</span></div>
+    <div class="draft-mid">
+      <div class="draft-title" id="draft-title">Stelle dein Start-Deck zusammen</div>
+      <div class="draft-sub" id="draft-sub"></div>
+      <div class="draft-options" id="draft-options"></div>
+      <button class="btn primary" id="draft-start" style="display:none" onclick="finishDraft()">⚔️ Tutorial-Kampf starten</button>
+    </div>
+    <div class="draft-bottom">🃏 Deine Starthand: <span id="draft-mine">—</span></div>
+  </div>
+
+  <!-- RESULT -->
+  <div class="screen" id="screen-result">
+    <div class="result-card">
+      <div class="big" id="result-big"></div>
+      <div id="result-name" style="color:var(--gold);font-weight:700;font-size:18px;"></div>
+      <div class="quote" id="result-quote"></div>
+      <div id="result-reward"></div>
+      <button class="btn primary" id="result-main" onclick="resultPrimary()">Weiter</button>
+      <button class="btn" onclick="replayBattle()">⟳ Nochmal</button>
+      <button class="btn ghost" onclick="go('battle')">🏠 Hauptmenü</button>
+    </div>
+  </div>
+
+  <!-- SCHACHBRETT-TRUHE ÖFFNEN -->
+  <div class="screen" id="screen-chest">
+    <div class="chest-wrap">
+      <div class="chest-title" id="chest-title">Truhe</div>
+      <div class="chest-sub" id="chest-sub">Tippe die Truhe zum Öffnen</div>
+      <div class="chestbox" id="chestbox" onclick="openChestReveal()">
+        <div class="cb-half top"></div>
+        <div class="cb-half bottom"></div>
+        <div class="cb-sheen"></div>
+        <div class="cb-clasp">🔒</div>
+        <div class="cb-flash"></div>
+      </div>
+      <div class="reveal" id="chest-reveal"></div>
+      <div class="chest-options" id="chest-options"></div>
+      <button class="btn primary" id="chest-take" style="display:none" onclick="chestTake()">Nehmen</button>
+      <button class="btn primary" id="chest-cont" style="display:none" onclick="chestContinue()">Weiter</button>
+    </div>
+  </div>
+
+  <!-- ARENA-KARTE (Aufstiegspfad) -->
+  <div class="screen" id="screen-arenas">
+    <div class="topbar"><span class="back" onclick="go('battle')">‹</span><h2 class="title">Arenen</h2></div>
+    <div class="path" id="arena-path"></div>
+  </div>
+
+</div>
+
+<!-- INFO MODAL (Long-Press) -->
+<div class="overlay" id="info-overlay" onclick="closeInfo(event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <h3><span class="msvg" id="info-svg"></span><span id="info-name"></span></h3>
+    <div class="row"><b>Kosten</b><span id="info-cost"></span></div>
+    <div class="row"><b>Bewegung</b><span id="info-move"></span></div>
+    <div class="row"><b>Passiv</b><span id="info-passive"></span></div>
+    <div class="row"><b>Aktiv</b><span id="info-active"></span></div>
+    <button class="btn ghost" onclick="closeInfo()">Schließen</button>
+  </div>
+</div>
+
+<!-- COIN OVERLAY -->
+<div class="overlay" id="coin-overlay">
+  <div class="modal" style="text-align:center">
+    <h3 style="justify-content:center">Münzwurf</h3>
+    <div class="coin flipping" id="coin">?</div>
+    <div id="coin-text" style="font-size:16px;min-height:24px;"></div>
+    <button class="btn primary" id="coin-btn" style="display:none" onclick="afterCoin()">Weiter</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================================
+   CHESS ROYALE  —  Vanilla JS, single file, GitHub-Pages ready.
+   Sektionen:
+     1) FIGUREN-ZEICHNUNGEN (SVG)
+     2) CATALOG (Figuren-Definitionen)
+     3) DECK-SYSTEM (localStorage)
+     4) GAME STATE + MOVEMENT LOGIC
+     5) PLACEMENT / FORMATION LOGIC
+     6) BATTLE LOGIC (inkl. Fähigkeiten)
+     7) AI LOGIC
+     8) KAMPAGNE
+     9) LOKALER COOP
+    10) SCREEN NAVIGATION / UI
+   Erweiterbar (später): Online PvP (PeerJS), Sammlung, mehr Figuren, Freischaltung.
+   ============================================================================ */
+
+const ROWS = 8, COLS = 8;          // volles Kampf-Brett: 8x8
+const DECK_COLS = 8, COFF = 0;     // Deploy-Zone = komplette 2 Heimreihen (alle Spalten)
+const inB = (r,c)=> r>=0 && r<ROWS && c>=0 && c<COLS;
+const inCenter = c => c>=0 && c<COLS;
+
+// --- Clash-Royale-Loop Parameter (alle tunebar) ---
+const DECK_MAX = 15;               // 15 Karten + König = 16 Figuren (wie im Schach)
+const HAND_SIZE = 4;               // sichtbare Handkarten
+const ELIXIR_START = 5, ELIXIR_REGEN = 3, ELIXIR_MAX = 20;   // hoher Cap -> teure Karten möglich
+const MOVE_COST = 1;               // ein Zug / eine Fähigkeit kostet 1 Elixier
+const KING_HP = 1;                 // Königs-Lebenspunkte (ein Treffer = Sieg)
+const TURN_SECONDS = 30;           // Zeitlimit pro Zug
+const BUILD_TURNS = 3;             // erste 3 Züge je Spieler = Aufbau-Phase (nur setzen)
+const homeRows = color => color==='white' ? [6,7] : [0,1];   // Deploy-Reihen
+const kingStart = color => color==='white' ? [7,4] : [0,3];  // Start-Königsfeld (nur Draft-Vorschau)
+const PAWN_CLASS = new Set(['pawn','firepawn','bomber']);    // Bauern-Klasse (für Synergien)
+function canDeployAt(board, color, r, c){
+  return homeRows(color).includes(r) && !board[r][c];        // überall in den eigenen 2 Reihen
+}
+
+/* ============================================================================
+   1) FIGUREN-ZEICHNUNGEN (SVG)
+   Weiß = hell (#f0e8d0), Schwarz = dunkel (#1a1a2a). Special-Figuren tragen
+   zusätzlich ein Emoji-Badge oben rechts zur klaren Unterscheidung.
+   ============================================================================ */
+function pieceColors(color){
+  return color==='white'
+    ? {fill:'#f0e8d0', stroke:'#8a7a4a', accent:'#c9a84c'}
+    : {fill:'#1a1a2a', stroke:'#6a6a9a', accent:'#9a9ae0'};
+}
+const SHAPES = {
+  king:(f,s,a)=>`
+    <rect x="46" y="6" width="8" height="20" rx="2" fill="${a}"/>
+    <rect x="40" y="12" width="20" height="7" rx="2" fill="${a}"/>
+    <path d="M28 46 C32 30 44 30 50 38 C56 30 68 30 72 46 L67 80 L33 80 Z" fill="${f}" stroke="${s}" stroke-width="2.5"/>
+    <rect x="26" y="78" width="48" height="12" rx="4" fill="${f}" stroke="${s}" stroke-width="2.5"/>`,
+  queen:(f,s,a)=>`
+    <path d="M24 42 L30 78 L70 78 L76 42 L63 56 L57 36 L50 54 L43 36 L37 56 Z" fill="${f}" stroke="${s}" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="24" cy="38" r="5" fill="${a}"/><circle cx="50" cy="30" r="6" fill="${a}"/><circle cx="76" cy="38" r="5" fill="${a}"/>
+    <rect x="26" y="76" width="48" height="12" rx="4" fill="${f}" stroke="${s}" stroke-width="2.5"/>`,
+  rook:(f,s,a)=>`
+    <path d="M30 40 L30 26 L38 26 L38 32 L46 32 L46 26 L54 26 L54 32 L62 32 L62 26 L70 26 L70 40 Z" fill="${f}" stroke="${s}" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M34 40 L31 76 L69 76 L66 40 Z" fill="${f}" stroke="${s}" stroke-width="2.5" stroke-linejoin="round"/>
+    <rect x="26" y="74" width="48" height="13" rx="4" fill="${f}" stroke="${s}" stroke-width="2.5"/>`,
+  bishop:(f,s,a)=>`
+    <circle cx="50" cy="11" r="5" fill="${a}"/>
+    <path d="M50 14 C60 16 64 28 56 38 C64 46 64 56 50 64 C36 56 36 46 44 38 C36 28 40 16 50 14 Z" fill="${f}" stroke="${s}" stroke-width="2.5"/>
+    <path d="M46 34 L54 42 M54 34 L46 42" stroke="${s}" stroke-width="2"/>
+    <path d="M36 62 L31 78 L69 78 L64 62 Z" fill="${f}" stroke="${s}" stroke-width="2.5" stroke-linejoin="round"/>
+    <rect x="27" y="76" width="46" height="12" rx="4" fill="${f}" stroke="${s}" stroke-width="2.5"/>`,
+  knight:(f,s,a)=>`
+    <path d="M35 82 L33 58 C30 50 32 40 44 32 C46 26 44 20 39 16 L50 17 C63 18 73 30 73 52 L71 82 Z" fill="${f}" stroke="${s}" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="56" cy="34" r="3" fill="${s}"/>
+    <path d="M44 30 C40 36 38 42 40 50" stroke="${s}" stroke-width="2" fill="none"/>
+    <rect x="30" y="80" width="44" height="10" rx="4" fill="${f}" stroke="${s}" stroke-width="2.5"/>`,
+  pawn:(f,s,a)=>`
+    <circle cx="50" cy="30" r="13" fill="${f}" stroke="${s}" stroke-width="2.5"/>
+    <path d="M39 46 L33 78 L67 78 L61 46 Z" fill="${f}" stroke="${s}" stroke-width="2.5" stroke-linejoin="round"/>
+    <rect x="29" y="76" width="42" height="12" rx="4" fill="${f}" stroke="${s}" stroke-width="2.5"/>`
+};
+const BADGE = {
+  kingfort:'🛡️', kingwar:'⚔️', kingswift:'💨',
+  ghostrook:'👻', warpknight:'🌀', ironknight:'🛡️', firepawn:'🔥',
+  archer:'🏹', cleric:'⛑️', bomber:'💣', sentinel:'🏯', assassin:'🗡️',
+  berserker:'🪓', frostmage:'❄️', catapult:'🪨', ghostbishop:'👁️', wallmeister:'🧱',
+  bannertraeger:'🚩', paladin:'✝️', henker:'⚰️',
+  versorger:'💧', druide:'🌿', templer:'⛪', nekromant:'💀', racheritter:'⚔️',
+  giftmischer:'🧪', inquisitor:'🕯️', hornblaeser:'📯',
+  spaeher:'🦅', fussoldat:'🪖', schildknappe:'🔰', pikenier:'🔱',
+  rekrut:'🥾', knappe:'🪃', bote:'🧭', wachhund:'🐕', pikentrupp:'🥁', kundschafter:'🔭',
+  hohepriester:'🕊️', belagerer:'🏰', koloss:'🗿', erzmagier:'🔮', drache:'🐉'
+};
+const BASESHAPE = {
+  kingfort:'king', kingwar:'king', kingswift:'king',
+  ghostrook:'rook', warpknight:'knight', ironknight:'knight', firepawn:'pawn',
+  archer:'pawn', cleric:'bishop', bomber:'pawn', sentinel:'rook', assassin:'knight',
+  berserker:'pawn', frostmage:'bishop', catapult:'rook', ghostbishop:'bishop', wallmeister:'rook',
+  bannertraeger:'rook', paladin:'bishop', henker:'knight',
+  versorger:'rook', druide:'bishop', templer:'bishop', nekromant:'bishop', racheritter:'knight',
+  giftmischer:'pawn', inquisitor:'bishop', hornblaeser:'rook',
+  spaeher:'pawn', fussoldat:'pawn', schildknappe:'pawn', pikenier:'pawn',
+  rekrut:'pawn', knappe:'bishop', bote:'bishop', wachhund:'knight', pikentrupp:'rook', kundschafter:'knight',
+  hohepriester:'bishop', belagerer:'rook', koloss:'rook', erzmagier:'bishop', drache:'queen'
+};
+// Mauer-Hindernis (neutrales Token, nicht im Deck wählbar)
+function wallSVG(){
+  return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+    <g fill="#6b6b78" stroke="#33333f" stroke-width="2">
+      <rect x="16" y="26" width="68" height="48" rx="4"/>
+    </g>
+    <g stroke="#33333f" stroke-width="2">
+      <line x1="16" y1="42" x2="84" y2="42"/><line x1="16" y1="58" x2="84" y2="58"/>
+      <line x1="38" y1="26" x2="38" y2="42"/><line x1="62" y1="42" x2="62" y2="58"/>
+      <line x1="38" y1="58" x2="38" y2="74"/><line x1="50" y1="26" x2="50" y2="42" stroke="none"/>
+    </g></svg>`;
+}
+function pieceSVG(type, color){
+  if(type==='wall') return wallSVG();
+  const c = pieceColors(color);
+  const base = BASESHAPE[type] || type;
+  const shape = SHAPES[base](c.fill, c.stroke, c.accent);
+  const badge = BADGE[type] ? `<text x="78" y="26" font-size="26" text-anchor="middle">${BADGE[type]}</text>` : '';
+  return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">${shape}${badge}</svg>`;
+}
+
+/* ============================================================================
+   2) CATALOG  —  alle Figuren-Definitionen
+   ============================================================================ */
+const CATALOG = [
+  {key:'king', name:'König', cost:2, hp:1, king:true, move:'1 Feld in jede Richtung. (1 ❤️)',
+    passive:null, active:null, mandatory:true},
+  {key:'kingfort', name:'Festungskönig', cost:5, hp:3, king:true, move:'1 Feld in jede Richtung. (3 ❤️)',
+    passive:{name:'Steinwall', desc:'Hat 3 Leben statt 1 — du brauchst 3 Treffer, um ihn zu fällen. Sehr zäh, aber teuer.'}, active:null, mandatory:true},
+  {key:'kingwar', name:'Kriegskönig', cost:4, hp:2, king:true, move:'1 Feld in jede Richtung. (2 ❤️)',
+    passive:{name:'Schlachtruf', desc:'2 Leben — ein König, der gern an der Front mitkämpft.'}, active:null, mandatory:true},
+  {key:'kingswift', name:'Wanderkönig', cost:3, hp:1, king:true, move:'Bis zu 2 Felder in jede Richtung. (1 ❤️)',
+    passive:{name:'Flink', desc:'Zieht bis zu 2 Felder weit — kann Angreifern entwischen, bleibt aber zerbrechlich.'}, active:null, mandatory:true},
+  {key:'queen', name:'Dame', cost:9, move:'Beliebig weit in alle Richtungen.',
+    passive:null, active:null},
+  {key:'rook', name:'Turm', cost:5, move:'Horizontal & vertikal beliebig weit.',
+    passive:null, active:null},
+  {key:'bishop', name:'Läufer', cost:3, move:'Diagonal beliebig weit.',
+    passive:null, active:null},
+  {key:'knight', name:'Springer', cost:3, move:'L-Form, springt über Figuren.',
+    passive:null, active:null},
+  {key:'pawn', name:'Bauer', cost:1, move:'1 Feld vor, schlägt diagonal. Wird zur Dame am Ende.',
+    passive:null, active:null},
+  {key:'ghostrook', name:'Geisterturm', cost:7, move:'Wie Turm.',
+    passive:{name:'Phasing', desc:'Zieht durch andere Figuren hindurch.'}, active:null},
+  {key:'warpknight', name:'Warp-Springer', cost:6, move:'Wie Springer.',
+    passive:null, active:{name:'Teleport', desc:'Springt auf ein beliebiges freies Feld.', uses:2}},
+  {key:'ironknight', name:'Eisenritter', cost:5, move:'Wie Springer.',
+    passive:{name:'Schutzschild', desc:'Überlebt den ersten Angriff (Schild bricht).'}, active:null},
+  {key:'firepawn', name:'Feuerbauer', cost:2, move:'Wie Bauer.',
+    passive:null, active:{name:'Feuerstoß', desc:'Vernichtet einen Gegner in Reichweite vorn.', uses:1}},
+  // --- 10 neue Figuren ---
+  {key:'archer', name:'Bogenschütze', cost:4, move:'1 Feld waagerecht/senkrecht.',
+    passive:null, active:{name:'Pfeilschuss', desc:'Vernichtet den ersten Gegner geradlinig in Reichweite 3 — ohne zu ziehen.', uses:2}},
+  {key:'cleric', name:'Kleriker', cost:5, move:'Diagonal beliebig weit (wie Läufer).',
+    passive:null, active:{name:'Segen', desc:'Gibt einer benachbarten eigenen Figur ein Schutzschild.', uses:2}},
+  {key:'bomber', name:'Bombenleger', cost:4, move:'1 Feld vor, schlägt diagonal (wie Bauer).',
+    passive:null, active:{name:'Sprengung', desc:'Explodiert: vernichtet alle Gegner im 3×3-Feld — opfert sich selbst.', uses:1}},
+  {key:'sentinel', name:'Schildwache', cost:6, move:'1 Feld in jede Richtung.',
+    passive:{name:'Bollwerk', desc:'Benachbarte eigene Figuren können nicht geschlagen werden, solange die Schildwache lebt.'}, active:null},
+  {key:'assassin', name:'Assassine', cost:5, move:'L-Form (wie Springer).',
+    passive:{name:'Meuchler', desc:'Ignoriert Schutzschilde und Bollwerk beim Schlagen.'}, active:null},
+  {key:'berserker', name:'Berserker', cost:5, move:'1 Feld in jede Richtung.',
+    passive:{name:'Raserei', desc:'Seine Angriffe kosten kein Elixier.'}, active:null},
+  {key:'frostmage', name:'Frostmagier', cost:6, move:'Diagonal beliebig weit (wie Läufer).',
+    passive:null, active:{name:'Frost', desc:'Friert einen beliebigen Gegner ein — er setzt seinen nächsten Zug aus.', uses:2}},
+  {key:'catapult', name:'Katapult', cost:5, move:'1 Feld waagerecht/senkrecht.',
+    passive:null, active:{name:'Steinschlag', desc:'Vernichtet einen Gegner in Reichweite 3 — überfliegt Hindernisse.', uses:1}},
+  {key:'ghostbishop', name:'Geisterläufer', cost:5, move:'Diagonal beliebig weit.',
+    passive:{name:'Phasing', desc:'Zieht diagonal durch andere Figuren hindurch.'}, active:null},
+  {key:'wallmeister', name:'Wallmeister', cost:4, move:'1 Feld in jede Richtung.',
+    passive:null, active:{name:'Mauer', desc:'Setzt ein blockierendes Hindernis auf ein leeres Nachbarfeld.', uses:2}},
+  // --- Combo-Schlüsselkarten (Archetypen) ---
+  {key:'bannertraeger', name:'Bannerträger', cost:4, move:'1 Feld in jede Richtung.',
+    passive:{name:'Feldherr', desc:'Benachbarte eigene Bauern (auch Feuer-/Bombenbauer) dürfen 2 Felder vorrücken.'}, active:null},
+  {key:'paladin', name:'Paladin', cost:5, move:'1 Feld in jede Richtung.',
+    passive:{name:'Heilige Rüstung', desc:'Solange er ein Schutzschild trägt, zieht er wie die Dame.'}, active:null},
+  {key:'henker', name:'Henker', cost:4, move:'1 Feld in jede Richtung.',
+    passive:null, active:{name:'Hinrichtung', desc:'Vernichtet einen beliebigen EINGEFRORENEN Gegner — egal wo, ignoriert Schild & Bollwerk.', uses:2}},
+  // --- weitere Combo-Figuren ---
+  {key:'versorger', name:'Versorger', cost:7, move:'1 Feld in jede Richtung.',
+    passive:{name:'Nachschub', desc:'Solange er lebt: +2 Elixier pro Runde.'}, active:null},
+  {key:'druide', name:'Druide', cost:5, move:'1 Feld in jede Richtung.',
+    passive:{name:'Segnung', desc:'Zu Beginn deiner Runde erhält eine benachbarte eigene Figur ohne Schild ein Schutzschild.'}, active:null},
+  {key:'templer', name:'Templer', cost:5, move:'Diagonal beliebig weit (wie Läufer).',
+    passive:{name:'Heiliger Eifer', desc:'Erhält ein Schutzschild, sobald er eine Figur schlägt.'}, active:null},
+  {key:'nekromant', name:'Nekromant', cost:7, move:'Diagonal beliebig weit.',
+    passive:{name:'Wiedergänger', desc:'Stirbt ein eigener Bauer, erscheint ein neuer Bauer auf deiner Grundreihe.'}, active:null},
+  {key:'racheritter', name:'Racheritter', cost:4, move:'1 Feld in jede Richtung — wächst.',
+    passive:{name:'Vergeltung', desc:'Jeder Tod einer benachbarten eigenen Figur macht ihn stärker: erst wie Turm, dann wie Dame.'}, active:null},
+  {key:'giftmischer', name:'Giftmischer', cost:5, move:'1 Feld waagerecht/senkrecht.',
+    passive:null, active:{name:'Vergiften', desc:'Vergiftet einen Gegner — er stirbt zu Beginn seiner nächsten Runde (ignoriert Schild).', uses:2}},
+  {key:'inquisitor', name:'Inquisitor', cost:5, move:'Diagonal beliebig weit.',
+    passive:{name:'Bannkreis', desc:'Gegner direkt neben ihm verlieren ihren Schutz — Angriffe auf sie ignorieren Schild & Bollwerk.'}, active:null},
+  {key:'hornblaeser', name:'Hornbläser', cost:4, move:'1 Feld in jede Richtung.',
+    passive:{name:'Kriegshorn', desc:'Angriffe benachbarter eigener Figuren kosten kein Elixier.'}, active:null},
+  // --- günstige Figuren (1–3) ---
+  {key:'spaeher', name:'Späher', cost:1, move:'Bis zu 2 Felder waagerecht/senkrecht.',
+    passive:null, active:null},
+  {key:'fussoldat', name:'Fußsoldat', cost:2, move:'1 Feld waagerecht/senkrecht.',
+    passive:null, active:null},
+  {key:'schildknappe', name:'Schildknappe', cost:2, move:'1 Feld in jede Richtung.',
+    passive:{name:'Aufopferung', desc:'Stirbt er, erhält eine benachbarte eigene Figur ein Schutzschild.'}, active:null},
+  {key:'pikenier', name:'Pikenier', cost:3, move:'1 Feld waagerecht/senkrecht.',
+    passive:{name:'Dornen', desc:'Wer ihn im Nahkampf schlägt, wird mit ihm vernichtet.'}, active:null},
+  // --- viele günstige Füll-Figuren (für breites Aufbauen) ---
+  {key:'rekrut', name:'Rekrut', cost:1, move:'1 Feld waagerecht/senkrecht.', passive:null, active:null},
+  {key:'knappe', name:'Knappe', cost:1, move:'1 Feld diagonal.', passive:null, active:null},
+  {key:'bote', name:'Bote', cost:1, move:'Bis zu 2 Felder diagonal.', passive:null, active:null},
+  {key:'wachhund', name:'Wachhund', cost:2, move:'1 Feld in jede Richtung.', passive:null, active:null},
+  {key:'pikentrupp', name:'Pikentrupp', cost:2, move:'Bis zu 2 Felder waagerecht/senkrecht.', passive:null, active:null},
+  {key:'kundschafter', name:'Kundschafter', cost:2, move:'Bis zu 2 Felder in jede Richtung.', passive:null, active:null},
+  // --- teure Figuren (7–9) ---
+  {key:'hohepriester', name:'Hohepriester', cost:7, move:'Diagonal beliebig weit.',
+    passive:null, active:{name:'Massensegen', desc:'Alle benachbarten eigenen Figuren erhalten ein Schutzschild.', uses:2}},
+  {key:'belagerer', name:'Belagerer', cost:8, move:'1 Feld waagerecht/senkrecht.',
+    passive:null, active:{name:'Bombardement', desc:'Vernichtet einen Gegner in Reichweite 4 — überfliegt Hindernisse.', uses:2}},
+  {key:'koloss', name:'Koloss', cost:9, move:'1 Feld in jede Richtung.',
+    passive:{name:'Steinhaut', desc:'Startet mit Schild und erhält zu Beginn jeder Runde wieder eins.'}, active:null},
+  {key:'erzmagier', name:'Erzmagier', cost:8, move:'Diagonal beliebig weit.',
+    passive:null, active:{name:'Eissturm', desc:'Friert einen Gegner UND alle direkt daneben stehenden Gegner ein.', uses:1}},
+  {key:'drache', name:'Drache', cost:12, move:'Wie die Dame — fliegt durch Figuren hindurch.',
+    passive:{name:'Flug', desc:'Zieht in alle Richtungen durch andere Figuren hindurch.'}, active:null},
+];
+const CAT = {}; CATALOG.forEach(c=>CAT[c.key]=c);
+const isKing = t => !!(CAT[t] && CAT[t].king);          // ist die Figur eine König-Variante (Siegbedingung)?
+const KING_TYPES = CATALOG.filter(c=>c.king).map(c=>c.key);
+const VALUE = {king:1000, kingfort:1000, kingwar:1000, kingswift:1000, queen:9, rook:5, bishop:3, knight:3, pawn:1,
+               ghostrook:7, warpknight:6, ironknight:5, firepawn:2,
+               archer:4, cleric:5, bomber:4, sentinel:6, assassin:5, berserker:5,
+               frostmage:6, catapult:5, ghostbishop:5, wall:1,
+               bannertraeger:4, paladin:5, henker:4,
+               versorger:7, druide:5, templer:5, nekromant:7, racheritter:4,
+               giftmischer:5, inquisitor:5, hornblaeser:4,
+               spaeher:1, fussoldat:2, schildknappe:2, pikenier:3,
+               rekrut:1, knappe:1, bote:1, wachhund:2, pikentrupp:2, kundschafter:2,
+               hohepriester:7, belagerer:8, koloss:9, erzmagier:8, drache:12};
+
+function makePiece(type, color){
+  const def = CAT[type];
+  const p = {type, color, shield:false, abilityUses:0};
+  if(type==='ironknight' || type==='koloss') p.shield = true;
+  if(def.king) p.hp = def.hp || KING_HP;                 // König-Leben aus dem Katalog
+  if(def.active) p.abilityUses = def.active.uses;
+  return p;
+}
+
+/* ============================================================================
+   3) DECK-SYSTEM  (localStorage)
+   Ein Deck = {name, cards:[type,...]}  (max 8 Karten, max 2 Kopien, kein König)
+   Karten werden im Kampf aus der Hand deployt (Clash-Royale-Loop).
+   ============================================================================ */
+const DECK_KEY = 'chessRoyale.decks.v2';
+const PROG_KEY = 'chessRoyale.progress.v1';
+
+function defaultDeck(){ return {name:'Starter', king:'king', cards:[]}; }  // wird im Erststart-Draft befüllt
+function migrateDeck(d){
+  if(!d) return null;
+  if(d.cards){ if(!d.king) d.king='king'; return d; }   // schon neues Format (König nachrüsten)
+  if(d.formation){                            // altes Formations-Deck -> Kartenliste
+    const cards=[]; d.formation.forEach(f=>{ if(!isKing(f.type) && cards.length<DECK_MAX) cards.push(f.type); });
+    return {name:d.name||'Deck', king:'king', cards};
+  }
+  return {name:d.name||'Deck', king:'king', cards:[]};
+}
+function loadDecks(){
+  try{
+    const raw = localStorage.getItem(DECK_KEY);
+    if(raw) return JSON.parse(raw).map(migrateDeck);
+    // Einmalige Migration vom alten Key
+    const old = localStorage.getItem('chessRoyale.decks.v1');
+    if(old){ const d=JSON.parse(old).map(migrateDeck); saveDecks(d); return d; }
+  }catch(e){}
+  const d = [defaultDeck(), null, null];
+  saveDecks(d); return d;
+}
+function saveDecks(d){ try{ localStorage.setItem(DECK_KEY, JSON.stringify(d)); }catch(e){} }
+function loadProgress(){ try{ return parseInt(localStorage.getItem(PROG_KEY)||'0',10)||0; }catch(e){ return 0; } }
+function saveProgress(n){ try{ localStorage.setItem(PROG_KEY, String(n)); }catch(e){} }
+
+let DECKS = loadDecks();
+function avgElixir(deck){ if(!deck||!deck.cards.length) return 0;
+  return (deck.cards.reduce((s,t)=>s+CAT[t].cost,0)/deck.cards.length); }
+
+/* ============================================================================
+   3b) META-PROGRESSION  —  Sammlung, Truhen, Trophäen/Ränge (localStorage)
+   ============================================================================ */
+const META_KEY='chessRoyale.meta.v1';
+const RANKS=[
+  {name:'Mühlental',       min:0,    medal:'🪵', reward:null},
+  {name:'Bronzehain',      min:60,   medal:'🥉', reward:{chest:'standard', gold:30}},
+  {name:'Silbersee',       min:150,  medal:'🥈', reward:{chest:'silver',   gold:60}},
+  {name:'Goldfeste',       min:280,  medal:'🥇', reward:{chest:'gold',     gold:120}},
+  {name:'Platinhof',       min:450,  medal:'💠', reward:{chest:'gold',     gems:20}},
+  {name:'Diamantspitze',   min:650,  medal:'💎', reward:{chest:'legendary',gems:30}},
+  {name:'Meisterthron',    min:900,  medal:'👑', reward:{chest:'legendary',gold:250}},
+  {name:'Champions-Arena', min:1200, medal:'🏆', reward:{chest:'legendary',gems:60}}
+];
+const WIN_TROPHIES=30, LOSE_TROPHIES=20;
+// Karten-Besitz: cards = {type:anzahl}. König max 1, alle anderen max 2 Kopien.
+function maxOwn(type){ return isKing(type) ? 1 : (type==='pawn' ? 4 : 2); }   // Bauern als Basis-Füller öfter erlaubt
+function defaultMeta(){ return {cards:{king:1}, trophies:0, tutorialDone:false, coachDone:false,
+  gold:0, gems:0, chests:{standard:0,silver:0,gold:0,legendary:0}, arena:0, activeDeck:0, sound:true,
+  chestSlots:[null,null,null,null], quests:null, streak:0, bestStreak:0, daily:null, starterGiven:false}; }
+function loadMeta(){
+  try{ const raw=localStorage.getItem(META_KEY); if(raw){
+    const m=Object.assign(defaultMeta(), JSON.parse(raw));
+    if(Array.isArray(m.collection)){ // Migration: altes Set -> Zähler
+      const c={}; m.collection.forEach(t=>c[t]=Math.max(c[t]||0,1)); c.king=1; m.cards=c; delete m.collection;
+    }
+    if(!m.cards) m.cards={king:1};
+    if(typeof m.chests==='number') m.chests={standard:m.chests,silver:0,gold:0,legendary:0};
+    if(!m.chests||typeof m.chests!=='object') m.chests={standard:0,silver:0,gold:0,legendary:0};
+    for(const r of ['standard','silver','gold','legendary']) if(m.chests[r]==null) m.chests[r]=0;
+    if(m.arena==null) m.arena=0;
+    if(!Array.isArray(m.chestSlots)) m.chestSlots=[null,null,null,null];
+    while(m.chestSlots.length<4) m.chestSlots.push(null);
+    if(m.streak==null) m.streak=0; if(m.bestStreak==null) m.bestStreak=0;
+    return m;
+  } }catch(e){}
+  return defaultMeta();
+}
+function saveMeta(){ try{ localStorage.setItem(META_KEY, JSON.stringify(META)); }catch(e){} }
+// Kompletter Reset: alle Spielstände löschen -> Welcome/Tutorial von vorne
+function resetGame(){
+  if(!confirm('Wirklich den gesamten Spielstand löschen?\nSammlung, Trophäen, Decks und Fortschritt gehen verloren.')) return;
+  try{ localStorage.removeItem(META_KEY); localStorage.removeItem(DECK_KEY); localStorage.removeItem(PROG_KEY); }catch(e){}
+  location.reload();
+}
+let META = loadMeta();
+function ownedCount(type){ return META.cards[type]||0; }
+function isUnlocked(type){ return ownedCount(type)>0; }
+function totalFound(){ return CATALOG.filter(d=>isUnlocked(d.key)).length; }
+// --- Truhen-Raritäten ---
+const CHEST_TYPES={
+  standard:{name:'Standard', color:'#9aa0b5', glow:'rgba(154,160,181,.45)', options:1, pick:1,
+    sq1:'#26323f', sq2:'#79899c', cbg:'#1a232e', rim:'3px', clasp:'🔒', tier:'standard'},
+  silver:  {name:'Silber',   color:'#dfe7f2', glow:'rgba(214,228,248,.7)',  options:2, pick:1,
+    sq1:'#3a4656', sq2:'#e8eef7', cbg:'#2b3543', rim:'4px', clasp:'🥈', tier:'silver'},
+  gold:    {name:'Gold',     color:'#f0cf63', glow:'rgba(240,200,90,.75)',  options:3, pick:1,
+    sq1:'#5a3f12', sq2:'#f2cf6b', cbg:'#3a2a0e', rim:'5px', clasp:'👑', tier:'gold'},
+  legendary:{name:'Legendär',color:'#e36ff0', glow:'rgba(225,95,240,.8)',   options:9, pick:2,
+    sq1:'#3a1160', sq2:'#e36ff0', cbg:'#240a3a', rim:'5px', clasp:'💎', tier:'legendary'}
+};
+const CHEST_ORDER=['standard','silver','gold','legendary'];
+function addChest(r){ if(!CHEST_TYPES[r]) r='standard'; META.chests[r]=(META.chests[r]||0)+1; }
+function totalChests(){ return CHEST_ORDER.reduce((s,r)=>s+(META.chests[r]||0),0); }
+// Truhen-Drop bei PvP-Sieg: gewichteter Zufall (seltener = unwahrscheinlicher).
+const CHEST_WIN_ODDS=[['standard',70],['silver',22],['gold',6.5],['legendary',1.5]];  // Summe 100
+function rollChestRarity(){
+  let roll=Math.random()*CHEST_WIN_ODDS.reduce((s,o)=>s+o[1],0);
+  for(const [r,w] of CHEST_WIN_ODDS){ if((roll-=w)<0) return r; }
+  return 'standard';
+}
+function firstAvailableChest(){ return CHEST_ORDER.find(r=>(META.chests[r]||0)>0)||null; }
+// N verschiedene Zufallskarten (bevorzugt noch nicht max. besessene)
+function chestDrawOptions(n){
+  const pool=CATALOG.filter(d=>d.key!=='king' && ownedCount(d.key)<maxOwn(d.key)).map(d=>d.key);
+  const rest=CATALOG.filter(d=>d.key!=='king' && ownedCount(d.key)>=maxOwn(d.key)).map(d=>d.key);
+  shuffle(pool); shuffle(rest);
+  const out=pool.slice(0,n);
+  for(const k of rest){ if(out.length>=n) break; out.push(k); }
+  return out;
+}
+function rankInfo(t){ let idx=0; for(let i=0;i<RANKS.length;i++) if(t>=RANKS[i].min) idx=i;
+  const cur=RANKS[idx], next=RANKS[idx+1]||null;
+  return {cur, next, idx,
+    progress: next ? (t-cur.min)/(next.min-cur.min) : 1,
+    toNext: next ? next.min-t : 0};
+}
+
+/* ============================================================================
+   3d) META-HOOKS — Truhen-Slots (Echtzeit), Tagesquests, Siegesserie/Krone
+   ============================================================================ */
+// --- Truhen-Slots mit Echtzeit-Timern (der Wiederkomm-Motor) ---
+const CHEST_TIMERS={ standard:3*60000, silver:15*60000, gold:60*60000, legendary:3*60*60000 };
+function chestSlotState(s){ if(!s) return 'empty'; if(!s.unlockAt) return 'locked';
+  return Date.now()>=s.unlockAt ? 'ready' : 'unlocking'; }
+function awardChestSlot(rarity){ if(!CHEST_TYPES[rarity]) rarity='standard';
+  const i=META.chestSlots.findIndex(s=>!s);
+  if(i<0){ addChest(rarity); return false; }          // alle 4 Slots voll -> ins Sofort-Inventar
+  META.chestSlots[i]={rarity, unlockAt:0}; return true;
+}
+function startChestUnlock(i){ const s=META.chestSlots[i]; if(!s||s.unlockAt) return;
+  if(META.chestSlots.some(x=>x&&x.unlockAt&&Date.now()<x.unlockAt)){ toast('Es entriegelt bereits eine Truhe.'); return; }
+  s.unlockAt=Date.now()+(CHEST_TIMERS[s.rarity]||CHEST_TIMERS.standard); saveMeta(); sfx('select'); renderBattleHome();
+}
+function openReadyChest(i){ const s=META.chestSlots[i]; if(!s||chestSlotState(s)!=='ready') return;
+  const rar=s.rarity; META.chestSlots[i]=null; addChest(rar); saveMeta(); openChestScreen(rar);
+}
+function chestSlotTap(i){ const s=META.chestSlots[i]; if(!s) return; const st=chestSlotState(s);
+  if(st==='locked') startChestUnlock(i); else if(st==='ready') openReadyChest(i); else toast('Noch '+fmtDur(s.unlockAt-Date.now())); }
+function fmtDur(ms){ ms=Math.max(0,ms); const t=Math.ceil(ms/1000);
+  const h=Math.floor(t/3600), m=Math.floor((t%3600)/60), s=t%60;
+  return h>0 ? h+'h '+m+'m' : m>0 ? m+'m '+String(s).padStart(2,'0')+'s' : s+'s'; }
+
+// --- Tagesquests ---
+function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(); }
+const QUEST_POOL=[
+  {type:'win',     base:'Gewinne', unit:'Kämpfe',      goal:2,  reward:{gold:50}},
+  {type:'play',    base:'Spiele',  unit:'Kämpfe',      goal:3,  reward:{gold:30}},
+  {type:'deploy',  base:'Setze',   unit:'Figuren',     goal:10, reward:{gold:35}},
+  {type:'capture', base:'Schlage', unit:'Figuren',     goal:6,  reward:{gold:40}},
+  {type:'ability', base:'Nutze',   unit:'Fähigkeiten', goal:3,  reward:{gems:6}},
+];
+function ensureQuests(){
+  if(META.quests && META.quests.date===todayStr()) return;
+  const pool=QUEST_POOL.slice(); shuffle(pool);
+  META.quests={ date:todayStr(), list: pool.slice(0,3).map(q=>({type:q.type,
+    desc:q.base+' '+q.goal+' '+q.unit, goal:q.goal, prog:0, reward:q.reward, claimed:false})) };
+  saveMeta();
+}
+function questProgress(type, n){ n=n||1; ensureQuests(); let changed=false;
+  META.quests.list.forEach(q=>{ if(q.type===type && q.prog<q.goal){ q.prog=Math.min(q.goal,q.prog+n); changed=true; } });
+  if(changed) saveMeta();
+}
+function rewardText(r){ const p=[]; if(r.gold)p.push(r.gold+' 🪙'); if(r.gems)p.push(r.gems+' 💎');
+  if(r.chest)p.push('📦 '+CHEST_TYPES[r.chest].name); return p.join(' · '); }
+function claimQuest(i){ const q=META.quests.list[i]; if(!q||q.claimed||q.prog<q.goal) return;
+  q.claimed=true; if(q.reward.gold)META.gold+=q.reward.gold; if(q.reward.gems)META.gems+=q.reward.gems;
+  if(q.reward.chest)addChest(q.reward.chest); saveMeta(); sfx('ability'); confettiBurst();
+  renderResbar(); renderEvents(); }
+
+// --- Siegesserie + Krone des Tages ---
+const CROWN_GOAL=3;
+function ensureDaily(){ if(!META.daily || META.daily.date!==todayStr()) META.daily={date:todayStr(), wins:0, crownGiven:false}; }
+function recordResult(won){
+  ensureDaily(); ensureQuests();
+  if(won){ META.streak=(META.streak||0)+1; META.bestStreak=Math.max(META.bestStreak||0,META.streak);
+    META.daily.wins++; questProgress('win');
+    if(META.daily.wins>=CROWN_GOAL && !META.daily.crownGiven){ META.daily.crownGiven=true; addChest('gold'); FLOW._crownChest=true; }
+  } else { META.streak=0; }
+  questProgress('play'); saveMeta();
+}
+function isHuman(color){ return !!(FLOW && FLOW.players && FLOW.players[color] && FLOW.players[color].type==='human'); }
+// kleine Toast-Meldung (nutzt die FX-Ebene)
+function toast(msg){ if(typeof fxLayer!=='function') return; const L=fxLayer();
+  const t=document.createElement('div'); t.className='fx-turn white'; t.style.fontSize='15px'; t.style.top='42%';
+  t.textContent=msg; L.appendChild(t); setTimeout(()=>t.remove(),1500); }
+
+/* ============================================================================
+   4) GAME STATE + MOVEMENT LOGIC
+   ============================================================================ */
+let G = null; // aktiver Battle-State
+
+function emptyBoard(){ return Array.from({length:ROWS},()=>Array(COLS).fill(null)); }
+function cloneBoard(b){ return b.map(row=>row.map(p=>p?{...p}:null)); }
+
+const DIRS = {
+  orth:[[-1,0],[1,0],[0,-1],[0,1]],
+  diag:[[-1,-1],[-1,1],[1,-1],[1,1]],
+  all:[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[-1,1],[1,-1],[1,1]],
+  knight:[[-2,-1],[-2,1],[2,-1],[2,1],[-1,-2],[-1,2],[1,-2],[1,2]]
+};
+const fwdOf = color => color==='white' ? -1 : 1; // weiß zieht nach oben
+
+// Gültige Züge einer Figur -> [{r,c,capture}]
+function genMoves(board, r, c){
+  const p = board[r][c]; if(!p) return [];
+  if(p.type==='wall' || p.frozen) return [];   // Hindernis bewegt nie, eingefroren = keine Züge
+  const out = [];
+  const push=(rr,cc,cap)=>out.push({r:rr,c:cc,capture:cap});
+  const slide=(dirs)=>{
+    for(const [dr,dc] of dirs){
+      let rr=r+dr, cc=c+dc;
+      while(inB(rr,cc)){
+        const t=board[rr][cc];
+        if(!t){ push(rr,cc,false); }
+        else { if(t.color!==p.color) push(rr,cc,true); break; }
+        rr+=dr; cc+=dc;
+      }
+    }
+  };
+  const step=(dirs)=>{
+    for(const [dr,dc] of dirs){
+      const rr=r+dr, cc=c+dc; if(!inB(rr,cc)) continue;
+      const t=board[rr][cc];
+      if(!t) push(rr,cc,false); else if(t.color!==p.color) push(rr,cc,true);
+    }
+  };
+  const phase=(dirs)=>{ // zieht durch Figuren (Phasing)
+    for(const [dr,dc] of dirs){ let rr=r+dr,cc=c+dc;
+      while(inB(rr,cc)){ const t=board[rr][cc];
+        if(!t) push(rr,cc,false); else if(t.color!==p.color && t.type!=='wall') push(rr,cc,true);
+        rr+=dr; cc+=dc; } }
+  };
+  const slideMax=(dirs,max)=>{ for(const [dr,dc] of dirs){ let rr=r+dr,cc=c+dc,d=1;
+    while(inB(rr,cc)&&d<=max){ const t=board[rr][cc]; if(!t) push(rr,cc,false); else { if(t.color!==p.color) push(rr,cc,true); break; } rr+=dr;cc+=dc;d++; } } };
+  switch(p.type){
+    case 'king':   case 'kingfort': case 'kingwar':
+    case 'sentinel': case 'berserker': case 'bannertraeger': case 'henker':
+    case 'versorger': case 'druide': case 'hornblaeser': case 'schildknappe': case 'koloss': case 'wachhund': step(DIRS.all); break;
+    case 'kingswift': slideMax(DIRS.all, 2); break;                       // König, der bis 2 Felder zieht
+    case 'paladin': p.shield ? slide(DIRS.all) : step(DIRS.all); break;   // mit Schild wie Dame
+    case 'racheritter': { const rg=p.rage||0; rg>=2?slide(DIRS.all):rg>=1?slide(DIRS.orth):step(DIRS.all); break; }
+    case 'queen':  slide(DIRS.all); break;
+    case 'drache': phase(DIRS.all); break;                                // fliegende Dame
+    case 'rook':   slide(DIRS.orth); break;
+    case 'bishop': case 'cleric': case 'frostmage': case 'templer': case 'nekromant': case 'inquisitor': case 'hohepriester': case 'erzmagier': slide(DIRS.diag); break;
+    case 'knight': case 'warpknight': case 'ironknight': case 'assassin': step(DIRS.knight); break;
+    case 'archer': case 'catapult': case 'giftmischer': case 'fussoldat': case 'pikenier': case 'belagerer': case 'rekrut': step(DIRS.orth); break;
+    case 'spaeher': case 'pikentrupp': slideMax(DIRS.orth, 2); break;
+    case 'knappe': step(DIRS.diag); break;
+    case 'bote': slideMax(DIRS.diag, 2); break;
+    case 'kundschafter': slideMax(DIRS.all, 2); break;
+    case 'ghostrook': phase(DIRS.orth); break;
+    case 'ghostbishop': phase(DIRS.diag); break;
+    case 'pawn': case 'firepawn': case 'bomber': {
+      const d=fwdOf(p.color);
+      if(inB(r+d,c) && !board[r+d][c]){
+        push(r+d,c,false);
+        // Bannerträger-Aura: zweites Feld vor, wenn beide frei
+        if(hasBannerAura(board,r,c,p.color) && inB(r+2*d,c) && !board[r+2*d][c]) push(r+2*d,c,false);
+      }
+      for(const dc of [-1,1]){
+        const rr=r+d, cc=c+dc;
+        if(inB(rr,cc) && board[rr][cc] && board[rr][cc].color!==p.color) push(rr,cc,true);
+      }
+      break;
+    }
+  }
+  return out;
+}
+// Bannerträger-Aura: steht ein verbündeter Bannerträger nebenan?
+function hasBannerAura(board, r, c, color){
+  for(const [dr,dc] of DIRS.all){ const rr=r+dr, cc=c+dc;
+    if(inB(rr,cc)){ const n=board[rr][cc]; if(n && n.color===color && n.type==='bannertraeger') return true; } }
+  return false;
+}
+
+// Bedrohte Felder einer Figur (für KI-Gefahreneinschätzung)
+function genAttacks(board, r, c){
+  const p=board[r][c]; if(!p) return [];
+  const out=[];
+  const slide=(dirs,phase)=>{ for(const [dr,dc] of dirs){ let rr=r+dr,cc=c+dc;
+    while(inB(rr,cc)){ out.push([rr,cc]); if(board[rr][cc] && !phase) break; rr+=dr; cc+=dc; } } };
+  const step=(dirs)=>{ for(const [dr,dc] of dirs){ const rr=r+dr,cc=c+dc; if(inB(rr,cc)) out.push([rr,cc]); } };
+  const stepMax=(dirs,max)=>{ for(const [dr,dc] of dirs){ let rr=r+dr,cc=c+dc,d=1;
+    while(inB(rr,cc)&&d<=max){ out.push([rr,cc]); if(board[rr][cc]) break; rr+=dr;cc+=dc;d++; } } };
+  switch(p.type){
+    case 'king': case 'kingfort': case 'kingwar':
+    case 'sentinel': case 'berserker': case 'bannertraeger': case 'henker':
+    case 'versorger': case 'druide': case 'hornblaeser': case 'schildknappe': case 'koloss': case 'wachhund': step(DIRS.all); break;
+    case 'kingswift': stepMax(DIRS.all, 2); break;
+    case 'paladin': p.shield ? slide(DIRS.all,false) : step(DIRS.all); break;
+    case 'racheritter': { const rg=p.rage||0; rg>=2?slide(DIRS.all,false):rg>=1?slide(DIRS.orth,false):step(DIRS.all); break; }
+    case 'queen': slide(DIRS.all,false); break;
+    case 'drache': slide(DIRS.all,true); break;
+    case 'rook': slide(DIRS.orth,false); break;
+    case 'bishop': case 'cleric': case 'frostmage': case 'templer': case 'nekromant': case 'inquisitor': case 'hohepriester': case 'erzmagier': slide(DIRS.diag,false); break;
+    case 'knight': case 'warpknight': case 'ironknight': case 'assassin': step(DIRS.knight); break;
+    case 'archer': case 'catapult': case 'giftmischer': case 'fussoldat': case 'pikenier': case 'belagerer': case 'rekrut': step(DIRS.orth); break;
+    case 'spaeher': case 'pikentrupp': stepMax(DIRS.orth,2); break;
+    case 'knappe': step(DIRS.diag); break;
+    case 'bote': stepMax(DIRS.diag,2); break;
+    case 'kundschafter': stepMax(DIRS.all,2); break;
+    case 'ghostrook': slide(DIRS.orth,true); break;
+    case 'ghostbishop': slide(DIRS.diag,true); break;
+    case 'pawn': case 'firepawn': case 'bomber': { const d=fwdOf(p.color);
+      for(const dc of [-1,1]){ const rr=r+d,cc=c+dc; if(inB(rr,cc)) out.push([rr,cc]); } break; }
+    case 'wall': break;
+  }
+  return out;
+}
+function attackMap(board, color){ // Felder, die von <color> bedroht werden
+  const set=new Set();
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+    const p=board[r][c]; if(p && p.color===color) genAttacks(board,r,c).forEach(([rr,cc])=>set.add(rr+'_'+cc));
+  }
+  return set;
+}
+
+// Feuerstoß-Ziele
+function fireTargets(board, r, c){
+  const p=board[r][c]; const d=fwdOf(p.color);
+  const cells=[[r+d,c],[r+d,c-1],[r+d,c+1],[r+2*d,c]];
+  return cells.filter(([rr,cc])=>inB(rr,cc)&&board[rr][cc]&&board[rr][cc].color!==p.color&&!isKing(board[rr][cc].type));
+}
+// Teleport-Ziele (alle freien Felder)
+function warpTargets(board){
+  const out=[];
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++) if(!board[r][c]) out.push([r,c]);
+  return out;
+}
+function findKing(board, color){
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){ const p=board[r][c]; if(p&&isKing(p.type)&&p.color===color) return [r,c]; }
+  return null;
+}
+
+// Steht eine Figur des Typs <type> in Farbe <color> neben (r,c)?
+function adjacentType(board, r, c, color, type){
+  for(const [dr,dc] of DIRS.all){ const rr=r+dr, cc=c+dc;
+    if(inB(rr,cc)){ const n=board[rr][cc]; if(n && n.color===color && n.type===type) return true; } }
+  return false;
+}
+function hasLiving(board, color, type){
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){ const p=board[r][c]; if(p&&p.color===color&&p.type===type) return true; }
+  return false;
+}
+// Schildwache schützt benachbarte eigene Figuren (König ausgenommen)
+function protectedBySentinel(board, r, c){
+  const v=board[r][c]; if(!v || isKing(v.type)) return false;
+  for(const [dr,dc] of DIRS.all){ const rr=r+dr, cc=c+dc;
+    if(inB(rr,cc)){ const n=board[rr][cc]; if(n && n.color===v.color && n.type==='sentinel') return true; } }
+  return false;
+}
+// Figur entfernen + Todes-Trigger (nur auf dem echten Brett, nicht in KI-Simulation)
+function killAt(board, r, c){
+  const dead=board[r][c]; if(!dead) return;
+  if(typeof G!=='undefined' && G && board===G.board) deathFx(r,c,dead);   // Schlag-Animation
+  board[r][c]=null;
+  if(typeof G!=='undefined' && G && board===G.board) onPieceDeath(board, r, c, dead);
+}
+function onPieceDeath(board, r, c, dead){
+  // Nekromant: stirbt ein eigener Bauer -> neuer Bauer auf der Grundreihe
+  if(PAWN_CLASS.has(dead.type) && hasLiving(board, dead.color, 'nekromant')) spawnPawnHome(board, dead.color);
+  // Racheritter: benachbarte eigene Racheritter werden stärker
+  for(const [dr,dc] of DIRS.all){ const rr=r+dr, cc=c+dc;
+    if(inB(rr,cc)){ const n=board[rr][cc]; if(n && n.color===dead.color && n.type==='racheritter') n.rage=(n.rage||0)+1; } }
+  // Schildknappe: stirbt er, schildet er einen Nachbarn
+  if(dead.type==='schildknappe'){
+    for(const [dr,dc] of DIRS.all){ const rr=r+dr, cc=c+dc; if(inB(rr,cc)){ const n=board[rr][cc];
+      if(n && n.color===dead.color && n.type!=='wall' && !n.shield){ n.shield=true; break; } } }
+  }
+}
+function spawnPawnHome(board, color){
+  const rows = color==='white' ? [7,6] : [0,1];
+  for(const r of rows) for(let c=0;c<COLS;c++){
+    if(!board[r][c]){ const pc=makePiece('pawn',color); pc.justDeployed=true; board[r][c]=pc;
+      if(typeof G!=='undefined' && G && board===G.board) flashCell(r,c); return; } }
+}
+// Zentrale Schaden-Auflösung: 'killed' | 'blocked' (Schild/Bollwerk absorbiert) | 'empty'
+// Assassine + Inquisitor-Bannkreis durchdringen Schild & Bollwerk.
+function damagePiece(board, r, c, attacker){
+  const v=board[r][c]; if(!v) return 'empty';
+  let pierce = attacker && attacker.type==='assassin';
+  if(!pierce && attacker && adjacentType(board, r, c, attacker.color, 'inquisitor')) pierce=true;
+  if(!pierce){
+    if(protectedBySentinel(board,r,c)) return 'blocked';
+    if(v.shield){ v.shield=false; return 'blocked'; }
+  }
+  killAt(board, r, c); return 'killed';
+}
+// Frost einer Farbe auftauen (nach deren Zug)
+function thawColor(board, color){
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){ const p=board[r][c]; if(p&&p.color===color&&p.frozen) p.frozen=false; }
+}
+
+// --- Ziel-Berechnung der neuen aktiven Fähigkeiten ---
+function archerTargets(board,r,c){ // erster Gegner geradlinig, Reichweite 3 (König immun)
+  const p=board[r][c], out=[];
+  for(const [dr,dc] of DIRS.orth){ let rr=r+dr,cc=c+dc,d=1;
+    while(inB(rr,cc)&&d<=3){ const v=board[rr][cc];
+      if(v){ if(v.color!==p.color && !isKing(v.type)) out.push([rr,cc]); break; } rr+=dr;cc+=dc;d++; } }
+  return out;
+}
+function catapultTargets(board,r,c){ // Gegner in Reichweite 1..3, überfliegt alles (König immun)
+  const p=board[r][c], out=[];
+  for(let rr=0;rr<ROWS;rr++)for(let cc=0;cc<COLS;cc++){ const v=board[rr][cc];
+    if(v && v.color!==p.color && !isKing(v.type) && v.type!=='wall'){
+      const dist=Math.max(Math.abs(rr-r),Math.abs(cc-c)); if(dist>=1&&dist<=3) out.push([rr,cc]); } }
+  return out;
+}
+function bombTargets(board,r,c){ // Explosions-Epizentrum: eigenes Feld + Nachbarn
+  const out=[]; for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){ const rr=r+dr,cc=c+dc; if(inB(rr,cc)) out.push([rr,cc]); }
+  return out;
+}
+function wallTargets(board,r,c){ // leere Nachbarfelder
+  const out=[]; for(const [dr,dc] of DIRS.all){ const rr=r+dr,cc=c+dc; if(inB(rr,cc)&&!board[rr][cc]) out.push([rr,cc]); }
+  return out;
+}
+function clericTargets(board,r,c){ // benachbarte eigene Figuren ohne Schild
+  const p=board[r][c], out=[];
+  for(const [dr,dc] of DIRS.all){ const rr=r+dr,cc=c+dc; if(inB(rr,cc)){ const v=board[rr][cc];
+    if(v && v.color===p.color && v.type!=='wall' && !v.shield) out.push([rr,cc]); } }
+  return out;
+}
+function frostTargets(board,r,c){ // beliebiger Gegner (König immun, kein Doppel-Frost)
+  const p=board[r][c], out=[];
+  for(let rr=0;rr<ROWS;rr++)for(let cc=0;cc<COLS;cc++){ const v=board[rr][cc];
+    if(v && v.color!==p.color && !isKing(v.type) && v.type!=='wall' && !v.frozen) out.push([rr,cc]); }
+  return out;
+}
+function executeTargets(board,r,c){ // Henker: jeder EINGEFRORENE Gegner, brettweit
+  const p=board[r][c], out=[];
+  for(let rr=0;rr<ROWS;rr++)for(let cc=0;cc<COLS;cc++){ const v=board[rr][cc];
+    if(v && v.color!==p.color && v.frozen && !isKing(v.type) && v.type!=='wall') out.push([rr,cc]); }
+  return out;
+}
+function poisonTargets(board,r,c){ // Giftmischer: beliebiger noch nicht vergifteter Gegner
+  const p=board[r][c], out=[];
+  for(let rr=0;rr<ROWS;rr++)for(let cc=0;cc<COLS;cc++){ const v=board[rr][cc];
+    if(v && v.color!==p.color && !isKing(v.type) && v.type!=='wall' && !v.poisoned) out.push([rr,cc]); }
+  return out;
+}
+function siegeTargets(board,r,c){ // Belagerer: Gegner in Reichweite 1..4 (König immun, überfliegt)
+  const p=board[r][c], out=[];
+  for(let rr=0;rr<ROWS;rr++)for(let cc=0;cc<COLS;cc++){ const v=board[rr][cc];
+    if(v && v.color!==p.color && !isKing(v.type) && v.type!=='wall'){
+      const dist=Math.max(Math.abs(rr-r),Math.abs(cc-c)); if(dist>=1&&dist<=4) out.push([rr,cc]); } }
+  return out;
+}
+function icestormTargets(board,r,c){ // Erzmagier: jeder Gegner (König immun)
+  const p=board[r][c], out=[];
+  for(let rr=0;rr<ROWS;rr++)for(let cc=0;cc<COLS;cc++){ const v=board[rr][cc];
+    if(v && v.color!==p.color && !isKing(v.type) && v.type!=='wall') out.push([rr,cc]); }
+  return out;
+}
+function masshealTargets(board,r,c){ // Hohepriester: benachbarte eigene ungeschützte Figuren
+  const p=board[r][c], out=[];
+  for(const [dr,dc] of DIRS.all){ const rr=r+dr,cc=c+dc; if(inB(rr,cc)){ const n=board[rr][cc];
+    if(n && n.color===p.color && n.type!=='wall' && !n.shield) out.push([rr,cc]); } }
+  return out;
+}
+
+/* ============================================================================
+   5) PLACEMENT / FORMATION LOGIC
+   ============================================================================ */
+// Formation (Spieler-Reihen 6,7) auf konkrete Brettseite mappen.
+// white -> unten (gleich), black -> oben (punktsymmetrisch gespiegelt).
+function placeFormation(board, formation, color){
+  // Formation-Spalten (0..3) liegen in den mittleren Brett-Spalten (1..4).
+  for(const f of formation){
+    let r=f.r, c=f.c+COFF;
+    if(color==='black'){ r = 7-r; c = (COLS-1)-(f.c+COFF); } // punktsymmetrisch
+    board[r][c] = makePiece(f.type, color);
+  }
+}
+function ownZone(color){ return color==='white' ? [6,7] : [0,1]; }
+
+/* ============================================================================
+   10a) SCREEN NAVIGATION (Home-Tabs + Vollbild-Screens)
+   ============================================================================ */
+const HOME_TABS=['shop','cards','battle','social','events'];
+// Vollbild-Screen anzeigen (Home-Shell verstecken)
+function go(id){
+  if(id==='menu') id='battle';
+  const cb=document.getElementById('coach-bubble'); if(cb) cb.classList.remove('show');
+  if(HOME_TABS.includes(id)){ showTab(id); return; }
+  document.getElementById('home').style.display='none';
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  const el=document.getElementById('screen-'+id); if(el) el.classList.add('active');
+  if(id==='campaign') renderCampaign();
+  if(id==='arenas') renderArenas();
+  window.scrollTo(0,0);
+}
+// Home-Tab anzeigen
+function showTab(name){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById('home').style.display='flex';
+  document.querySelectorAll('#home .tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  document.querySelectorAll('.bottomnav button').forEach(b=>b.classList.toggle('on', b.dataset.tab===name));
+  renderResbar();
+  renderTab(name);
+  document.querySelector('.tabview').scrollTop=0;
+}
+function renderResbar(){
+  const ri=rankInfo(META.trophies);
+  document.getElementById('res-rankname').textContent=ri.cur.name;
+  document.getElementById('res-trophies').textContent=META.trophies;
+  document.getElementById('res-gold').textContent=META.gold;
+  document.getElementById('res-gems').textContent=META.gems;
+}
+function renderTab(name){
+  if(name==='battle') renderBattleHome();
+  else if(name==='cards') renderBuilder();
+  else if(name==='events') renderEvents();
+}
+// --- Battle-Home: Rang-Leiste + Modus-Wähler + Truhen-Banner ---
+const MODES=[
+  {key:'pvp',      name:'Online PvP', desc:'Rangkampf gegen Gegner (KI)'},
+  {key:'campaign', name:'Kampagne',   desc:'Bosse besiegen & Story'},
+  {key:'coop',     name:'Lokal PvP',  desc:'2 Spieler an einem Gerät'}
+];
+let modeIdx=0;
+function renderBattleHome(){
+  const ri=rankInfo(META.trophies);
+  document.getElementById('rb-rank').textContent=ri.cur.medal+' '+ri.cur.name;
+  document.getElementById('rb-next').textContent = ri.next ? (ri.toNext+' 🏆 bis '+ri.next.name) : 'Höchster Rang!';
+  document.getElementById('rb-fill').style.width=Math.round(ri.progress*100)+'%';
+  document.getElementById('arena-name').textContent='Arena '+(ri.idx+1)+' · '+ri.cur.name;
+  const m=MODES[modeIdx];
+  document.getElementById('mode-name').textContent=m.name;
+  document.getElementById('mode-desc').textContent=m.desc;
+  renderChestArea();
+}
+// Truhen-Slots (Echtzeit-Timer) + Sofort-Truhen
+function renderChestArea(){
+  const cb=document.getElementById('chest-banner'); if(!cb) return;
+  let html='<div class="sub-head" style="margin:14px 2px 6px">Truhen-Slots <span class="muted-s">— antippen: entriegeln · fertig: öffnen</span></div><div class="slot-row">';
+  for(let i=0;i<4;i++){ const s=META.chestSlots[i]; const st=chestSlotState(s);
+    if(st==='empty'){ html+='<div class="cslot empty"><div class="cs-plus">+</div><div class="cs-lbl">leer</div></div>'; continue; }
+    const ct=CHEST_TYPES[s.rarity];
+    let lbl='', cls=st;
+    if(st==='locked') lbl='entriegeln';
+    else if(st==='unlocking') lbl='⏱ '+fmtDur(s.unlockAt-Date.now());
+    else lbl='ÖFFNEN ✓';
+    html+=`<div class="cslot ${cls}" style="--rar:${ct.color}" onclick="chestSlotTap(${i})"><div class="cs-box"></div><div class="cs-lbl">${lbl}</div></div>`;
+  }
+  html+='</div>';
+  if(totalChests()>0){ let chips=''; CHEST_ORDER.forEach(r=>{ const n=META.chests[r]||0; if(n>0){ const ct=CHEST_TYPES[r];
+    chips+=`<div class="chest-chip" style="--rar:${ct.color};--sq1:${ct.sq1};--sq2:${ct.sq2};--cbg:${ct.cbg}" onclick="openChestScreen('${r}')"><div class="cc-box">${ct.clasp}</div><div class="cc-n">${ct.name} ×${n}</div></div>`; } });
+    html+='<div class="sub-head" style="margin:14px 2px 6px">Sofort öffnen</div><div class="chest-row">'+chips+'</div>'; }
+  cb.innerHTML=html;
+}
+function cycleMode(d){ modeIdx=(modeIdx+d+MODES.length)%MODES.length; renderBattleHome(); }
+function startSelectedMode(){
+  const m=MODES[modeIdx].key;
+  if(m==='pvp') startOnlinePvP();
+  else if(m==='campaign') go('campaign');
+  else if(m==='coop') startCoop();
+}
+// --- Rang-Leiter (Events) ---
+function renderEvents(){ renderQuests(); renderStreak(); renderRankLadder(); }
+function renderQuests(){
+  ensureQuests(); const w=document.getElementById('quest-list'); if(!w) return; w.innerHTML='';
+  document.getElementById('quest-reset').textContent='(neu jeden Tag)';
+  META.quests.list.forEach((q,i)=>{ const done=q.prog>=q.goal;
+    const el=document.createElement('div'); el.className='quest'+(q.claimed?' claimed':done?' done':'');
+    el.innerHTML=`<div class="q-body"><div class="q-desc">${q.desc}</div>
+        <div class="q-track"><div class="q-fill" style="width:${Math.round(Math.min(1,q.prog/q.goal)*100)}%"></div></div>
+        <div class="q-meta">${q.prog}/${q.goal} · 🎁 ${rewardText(q.reward)}</div></div>
+      <button class="btn small q-claim" ${(!done||q.claimed)?'disabled':''} onclick="claimQuest(${i})">${q.claimed?'✓':'Abholen'}</button>`;
+    w.appendChild(el);
+  });
+}
+function renderStreak(){
+  const w=document.getElementById('streak-box'); if(!w) return; ensureDaily();
+  const pct=Math.round(Math.min(1,META.daily.wins/CROWN_GOAL)*100);
+  w.innerHTML=`<div class="streak-row"><span>🔥 Aktuelle Serie: <b>${META.streak||0}</b></span><span>🏅 Beste: <b>${META.bestStreak||0}</b></span></div>
+    <div class="q-track" style="margin-top:8px"><div class="q-fill crown" style="width:${pct}%"></div></div>
+    <div class="muted-s" style="margin-top:6px">👑 Krone des Tages: ${META.daily.wins}/${CROWN_GOAL} Siege ${META.daily.crownGiven?'· ✓ Gold-Truhe erhalten':'→ Gold-Truhe'}</div>`;
+}
+function renderRankLadder(){
+  const wrap=document.getElementById('rank-ladder'); wrap.innerHTML='';
+  const ri=rankInfo(META.trophies);
+  RANKS.forEach((r,i)=>{
+    const el=document.createElement('div'); el.className='ladder'+(i===ri.idx?' cur':'');
+    el.innerHTML=`<span class="lmedal">${r.medal}</span><span class="lname">${r.name}</span><span class="lmin">${r.min} 🏆${i===ri.idx?' · hier':''}</span>`;
+    wrap.appendChild(el);
+  });
+}
+
+/* ============================================================================
+   BOARD RENDER (gemeinsam)
+   opts: {board, onCell, markers:{key:'move'|'cap'|'abil'}, sel:[r,c], aihint:[r,c], rows}
+   ============================================================================ */
+function renderBoard(el, opts){
+  const {board, onCell, markers={}, sel, aihint, zone, zoneCols, deploySet,
+         rows=ROWS, rowOffset=0, cols=COLS, colOffset=0} = opts;
+  el.innerHTML='';
+  for(let r=rowOffset;r<rowOffset+rows;r++){
+    for(let c=colOffset;c<colOffset+cols;c++){
+      const cell=document.createElement('div');
+      cell.className='cell '+(((r+c)%2===0)?'lite':'dark');
+      if(zone && zone.includes(r) && (!zoneCols || zoneCols.includes(c))) cell.classList.add('own-zone');
+      if(deploySet && deploySet.has(r+'_'+c)) cell.classList.add('deployable');
+      const p=board[r][c];
+      if(p){
+        const pc=document.createElement('div'); pc.className='piece'; pc.innerHTML=pieceSVG(p.type,p.color);
+        cell.appendChild(pc);
+        if(isKing(p.type)){ const hp=document.createElement('div'); hp.className='kinghp';
+          hp.textContent='❤️'.repeat(Math.max(0, p.hp==null?KING_HP:p.hp)); cell.appendChild(hp); }
+        if(p.shield){ const sh=document.createElement('div'); sh.className='shield'; sh.textContent='🛡️'; cell.appendChild(sh); }
+        if(p.frozen){ const fz=document.createElement('div'); fz.className='frozen-badge'; fz.textContent='❄️'; cell.appendChild(fz); pc.style.opacity='.55'; }
+        if(p.poisoned){ const ps=document.createElement('div'); ps.className='poison-badge'; ps.textContent='🧪'; cell.appendChild(ps); }
+        if(p.justDeployed){ const sk=document.createElement('div'); sk.className='sick'; sk.textContent='💤'; cell.appendChild(sk); pc.style.opacity='.7'; }
+      }
+      const mk=markers[r+'_'+c];
+      if(mk){ const m=document.createElement('div'); m.className='mk '+mk; cell.appendChild(m); }
+      if(sel && sel[0]===r && sel[1]===c) cell.classList.add('sel');
+      if(aihint && aihint[0]===r && aihint[1]===c) cell.classList.add('aihint');
+      if(onCell) attachCell(cell, r, c, onCell, board);
+      el.appendChild(cell);
+    }
+  }
+}
+// Tap + Long-Press (450ms -> Info-Modal)
+function attachCell(cell, r, c, onCell, board){
+  let timer=null, longed=false, sx=0, sy=0;
+  cell.addEventListener('pointerdown',e=>{
+    longed=false; sx=e.clientX; sy=e.clientY;
+    timer=setTimeout(()=>{ longed=true; const p=board[r][c]; if(p) showInfo(p.type); }, 450);
+  });
+  cell.addEventListener('pointermove',e=>{
+    if(timer && (Math.abs(e.clientX-sx)>10||Math.abs(e.clientY-sy)>10)){ clearTimeout(timer); timer=null; }
+  });
+  cell.addEventListener('pointerup',e=>{
+    if(timer){ clearTimeout(timer); timer=null; }
+    if(!longed) onCell(r,c);
+  });
+  cell.addEventListener('pointercancel',()=>{ if(timer){clearTimeout(timer);timer=null;} });
+}
+
+/* ============================================================================
+   INFO MODAL
+   ============================================================================ */
+function showInfo(type){
+  const d=CAT[type];
+  document.getElementById('info-svg').innerHTML=pieceSVG(type,'white');
+  document.getElementById('info-name').textContent=d.name;
+  document.getElementById('info-cost').textContent=d.cost+' ★';
+  document.getElementById('info-move').textContent=d.move;
+  document.getElementById('info-passive').innerHTML = d.passive
+    ? '<b style="display:inline;text-transform:none;letter-spacing:0;color:var(--gold)">'+d.passive.name+':</b> '+d.passive.desc
+    : '<span class="none">—</span>';
+  document.getElementById('info-active').innerHTML = d.active
+    ? '<b style="display:inline;text-transform:none;letter-spacing:0;color:var(--gold)">'+d.active.name+' ('+d.active.uses+'×):</b> '+d.active.desc
+    : '<span class="none">—</span>';
+  document.getElementById('info-overlay').classList.add('active');
+}
+function closeInfo(e){ if(e&&e.target&&e.target.id!=='info-overlay'&&e.type==='click') {} document.getElementById('info-overlay').classList.remove('active'); }
+
+/* ============================================================================
+   3c) DECK BUILDER (Clash-Royale-Stil, inline im Karten-Tab)
+   - 3 Deck-Tabs (1/2/3), Feld oben, Sammlung unten
+   - jede Karte max. so oft platzierbar wie besessen (0..2), König max 1
+   - speichert automatisch
+   ============================================================================ */
+let BUILD = null; // {slot, cards:[type,...]}
+function openDecks(){ showTab('cards'); }   // Legacy-Alias
+// Filter-/Sortier-Zustand der Sammlung
+const PFILTER = {cls:'all', sortDesc:false};
+function baseClass(type){ return BASESHAPE[type] || type; }   // pawn/knight/bishop/rook/queen/king
+const CLASS_FILTERS = [['all','Alle'],['pawn','♟ Bauer'],['knight','♞ Springer'],['bishop','♝ Läufer'],['rook','♜ Turm'],['queen','♛ Dame']];
+
+function loadSlot(slot){
+  BUILD={slot, king:(DECKS[slot]&&DECKS[slot].king)||'king',
+    cards:(DECKS[slot]&&DECKS[slot].cards)?DECKS[slot].cards.slice():[]};
+  META.activeDeck=slot; saveMeta();
+}
+function inDeckCount(type){ return BUILD.cards.filter(t=>t===type).length; }
+function renderBuilder(){
+  if(!BUILD) loadSlot(META.activeDeck||0);
+  // Deck-Tabs 1/2/3
+  const dt=document.getElementById('deck-tabs'); dt.innerHTML='';
+  for(let i=0;i<3;i++){
+    const b=document.createElement('button');
+    b.className='dtab'+(i===BUILD.slot?' on':''); b.textContent=(i+1);
+    b.onclick=()=>{ loadSlot(i); renderBuilder(); };
+    dt.appendChild(b);
+  }
+  document.getElementById('deck-count').textContent=BUILD.cards.length+'/'+DECK_MAX;
+  document.getElementById('deck-avg').textContent=
+    (BUILD.cards.length? BUILD.cards.reduce((s,t)=>s+CAT[t].cost,0)/BUILD.cards.length:0).toFixed(1);
+  // Deck-Karten-Reihe: König-Slot (oben links, hervorgehoben) + 8 Karten-Slots
+  const dc=document.getElementById('deck-cards'); dc.innerHTML='';
+  const ks=document.createElement('div'); ks.className='dcard kslot';
+  ks.innerHTML=pieceSVG(BUILD.king,'white')+`<div class="dc-cost">${CAT[BUILD.king].cost}</div><div class="kslot-tag">👑</div>`;
+  ks.onclick=()=>flashHint('👑 Deinen König wählst du unten in der Sammlung.');
+  { let lt=null; ks.addEventListener('pointerdown',()=>{lt=setTimeout(()=>showInfo(BUILD.king),450);}); ks.addEventListener('pointerup',()=>{if(lt)clearTimeout(lt);}); }
+  dc.appendChild(ks);
+  for(let i=0;i<DECK_MAX;i++){
+    const t=BUILD.cards[i];
+    const el=document.createElement('div'); el.className='dcard'+(t?'':' empty');
+    if(t){
+      el.innerHTML=pieceSVG(t,'white')+`<div class="dc-cost">${CAT[t].cost}</div>`;
+      el.onclick=()=>{ BUILD.cards.splice(i,1); autoSaveBuilder(); renderBuilder(); };
+      let lt=null; el.addEventListener('pointerdown',()=>{lt=setTimeout(()=>showInfo(t),450);});
+      el.addEventListener('pointerup',()=>{if(lt)clearTimeout(lt);});
+    }
+    dc.appendChild(el);
+  }
+  // Sammlung (König ausgenommen — immer im Spiel)
+  document.getElementById('coll-count').textContent=`(${totalFound()}/${CATALOG.length})`;
+  // Filter-Leiste (Art + Sortierung)
+  const fb=document.getElementById('palette-filters'); fb.innerHTML='';
+  CLASS_FILTERS.forEach(([cls,label])=>{
+    const b=document.createElement('button'); b.className='fchip'+(PFILTER.cls===cls?' on':''); b.textContent=label;
+    b.onclick=()=>{ PFILTER.cls=cls; renderBuilder(); }; fb.appendChild(b);
+  });
+  const sb=document.createElement('button'); sb.className='fchip sort';
+  sb.textContent = PFILTER.sortDesc ? '💧 teuer↓' : '💧 günstig↑';
+  sb.onclick=()=>{ PFILTER.sortDesc=!PFILTER.sortDesc; renderBuilder(); }; fb.appendChild(sb);
+  // gefilterte + sortierte Liste
+  let list=CATALOG.slice();   // inkl. König-Varianten (ganz normal in der Sammlung)
+  if(PFILTER.cls!=='all') list=list.filter(d=>baseClass(d.key)===PFILTER.cls);
+  list=list.slice().sort((a,b)=> PFILTER.sortDesc ? (b.cost-a.cost) : (a.cost-b.cost));
+  const pal=document.getElementById('builder-palette'); pal.innerHTML='';
+  list.forEach(def=>{
+    const king=isKing(def.key);
+    const owned=ownedCount(def.key), unlocked=owned>0;
+    const inDeck=king?0:inDeckCount(def.key);
+    const exhausted = king ? false : inDeck>=owned;
+    const full = king ? false : BUILD.cards.length>=DECK_MAX;
+    const selKing = king && BUILD.king===def.key;
+    const el=document.createElement('div');
+    el.className='pal'+(((king?unlocked:(unlocked&&!exhausted&&!full)))?'':' disabled')+(unlocked?'':' locked')+(selKing?' active':'');
+    const badge = king
+      ? (unlocked?`<div class="palcount${selKing?' full':''}">${selKing?'👑 aktiv':'König'}</div>`:'<div class="pal-lock">🔒</div>')
+      : (unlocked?`<div class="palcount${exhausted?' full':''}">${inDeck}/${owned}</div>`:'<div class="pal-lock">🔒</div>');
+    el.innerHTML=pieceSVG(def.key,'white')+`<div class="cost">${def.cost}💧</div><div class="pnm">${def.name}</div>`+badge;
+    el.onclick=()=>{
+      if(!unlocked){ flashHint(def.name+' noch nicht gefunden!'); return; }
+      if(king){ BUILD.king=def.key; autoSaveBuilder(); renderBuilder(); flashHint('👑 '+def.name+' als König gewählt!'); return; }
+      if(full){ flashHint('Deck voll ('+DECK_MAX+' Karten)!'); return; }
+      if(exhausted){ flashHint('Beide Kopien von '+def.name+' schon im Deck!'); return; }
+      BUILD.cards.push(def.key); autoSaveBuilder(); renderBuilder();
+    };
+    let lt=null; el.addEventListener('pointerdown',()=>{lt=setTimeout(()=>showInfo(def.key),450);});
+    el.addEventListener('pointerup',()=>{if(lt)clearTimeout(lt);});
+    pal.appendChild(el);
+  });
+  document.getElementById('builder-hint').textContent =
+    BUILD.cards.length ? `Deck ${BUILD.slot+1} · Karte antippen = entfernen · unten hinzufügen`
+                       : `Deck ${BUILD.slot+1} ist leer — tippe unten Karten an.`;
+}
+function flashHint(msg){ const h=document.getElementById('builder-hint'); h.textContent=msg; h.style.color='var(--bad)';
+  setTimeout(()=>{h.style.color='';renderBuilder();},1200); }
+function clearBuilder(){ BUILD.cards=[]; autoSaveBuilder(); renderBuilder(); }
+function autoSaveBuilder(){ DECKS[BUILD.slot]={name:'Deck '+(BUILD.slot+1), king:BUILD.king||'king', cards:BUILD.cards.slice()}; saveDecks(DECKS); }
+
+/* ============================================================================
+   8) KAMPAGNE  —  Bosse
+   ============================================================================ */
+const BOSSES = [
+  {name:'Waldwächter', emoji:'🌲', diff:'Einsteiger', ai:'aggressive',
+    quoteWin:'"Der Wald vergisst nicht... aber du hast gesiegt."',
+    quoteLose:'"Du bist noch nicht bereit für die Tiefe des Waldes."',
+    deck:['pawn','pawn','knight','bishop','firepawn','rook']},
+  {name:'Eisenkönigin', emoji:'❄️', diff:'Fortgeschritten', ai:'defensive',
+    quoteWin:'"Mein Eis schmilzt vor deiner Entschlossenheit."',
+    quoteLose:'"Frier und zerbrich, kleiner Herausforderer."',
+    deck:['frostmage','henker','cleric','paladin','ironknight','knight','pawn','rook']},
+  {name:'Leerenfürst', emoji:'🌌', diff:'Legendär', ai:'chaotic',
+    quoteWin:'"Aus der Leere... kam dein Licht. Beeindruckend."',
+    quoteLose:'"Alles kehrt zur Leere zurück. Auch du."',
+    deck:['ghostrook','warpknight','frostmage','catapult','assassin','firepawn','bishop','queen']},
+];
+function renderCampaign(){
+  const path=document.getElementById('campaign-path'); path.innerHTML='';
+  const done=loadProgress();
+  BOSSES.forEach((b,i)=>{
+    if(i>0){ const con=document.createElement('div'); con.className='connector'; path.appendChild(con); }
+    const locked = i>done;
+    const isDone = i<done;
+    const node=document.createElement('div');
+    node.className='node'+(locked?' locked':'')+(isDone?' done':'');
+    node.innerHTML=`<div class="av">${b.emoji}</div>
+      <div class="nbody"><div class="nt">${i+1}. ${b.name}</div>
+        <div class="nq">${b.quoteWin.replace(/"/g,'')}</div>
+        <div class="nd">${b.diff} · KI ${b.ai==='aggressive'?'aggressiv':b.ai==='defensive'?'defensiv':'chaotisch'} · ${b.deck.length} Karten</div></div>
+      <div class="badge">${isDone?'✅':locked?'🔒':'⚔️'}</div>`;
+    if(!locked) node.onclick=()=>startCampaign(i);
+    path.appendChild(node);
+  });
+  // 2 gesperrte "Coming Soon" Stages
+  for(let k=0;k<2;k++){
+    const con=document.createElement('div'); con.className='connector'; path.appendChild(con);
+    const node=document.createElement('div'); node.className='node locked';
+    node.innerHTML=`<div class="av">☁️</div><div class="nbody"><div class="nt">Stage ${BOSSES.length+k+1}</div>
+      <div class="nd">Coming Soon</div></div><div class="badge">🔒</div>`;
+    path.appendChild(node);
+  }
+}
+
+/* ============================================================================
+   Spiel-Flow: Deck-Auswahl -> Setup -> Battle
+   ============================================================================ */
+let FLOW = null; // steuert den Spiel-Ablauf
+
+function startCampaign(bossIdx){
+  const boss=BOSSES[bossIdx];
+  FLOW={mode:'campaign', bossIdx,
+    players:{ white:{type:'human'}, black:{type:'ai', ai:boss.ai, deck:{name:boss.name, cards:boss.deck.slice()}, name:boss.name} }};
+  openDeckSelect('Dein Deck wählen', deck=>{ FLOW.players.white.deck=deck; startBattle(); });
+}
+
+/* ---- ONLINE PVP (Platzhalter: gegen KI) ---- */
+const AI_STYLES=['aggressive','defensive','chaotic'];
+const PVP_NAMES=['Sir Reginald','Lady Vex','Grimbald','Mira','Konrad','Yuki','Borin','Selene'];
+// Zufalls-Deck für die KI: gleich viele Karten wie der Spieler, aber jedes Mal andere
+// (max. 2 Kopien je Figur, König nie im Deck — kommt separat aufs Brett).
+function randomAIDeck(n){
+  const pool=CATALOG.filter(d=>d.key!=='king').map(d=>d.key);
+  const counts={}, cards=[];
+  let guard=0;
+  while(cards.length<n && guard++<500){
+    const key=pool[Math.floor(Math.random()*pool.length)];
+    if((counts[key]||0)>=maxOwn(key)) continue;
+    counts[key]=(counts[key]||0)+1; cards.push(key);
+  }
+  return cards;
+}
+function startOnlinePvP(){
+  FLOW={mode:'pvp', players:{}};
+  openDeckSelect('Dein Deck wählen', deck=>{
+    const name=PVP_NAMES[Math.floor(Math.random()*PVP_NAMES.length)];
+    const aiCards=randomAIDeck(deck.cards.length||DECK_MAX);
+    const aiKing=KING_TYPES[Math.floor(Math.random()*KING_TYPES.length)];   // Gegner mit zufälligem König
+    FLOW.players={ white:{type:'human', deck},
+      black:{type:'ai', ai:AI_STYLES[Math.floor(Math.random()*3)], deck:{name, king:aiKing, cards:aiCards}, name} };
+    startBattle();
+  });
+}
+
+/* ---- TUTORIAL: Erststart-Draft auf dem Schlachtfeld ---- */
+const DRAFT_POOLS = {
+  cheap: ['knight','bishop','firepawn','pikenier','spaeher','fussoldat','rekrut','knappe','bote','wachhund','pikentrupp','kundschafter'],
+  mid:   ['rook','assassin','catapult','archer','frostmage','warpknight','cleric','ironknight'],
+  exp:   ['queen','ghostrook','belagerer','koloss','erzmagier','drache','nekromant','hohepriester']
+};
+const DRAFT_TIERS = [['cheap','💰 Günstige Figur'],['mid','⚔️ Mittlere Figur'],['exp','👑 Teure Figur']];
+let DRAFT=null;
+function pick3(arr){ const a=arr.slice(); shuffle(a); return a.slice(0,3); }
+function draftDesc(type){ const d=CAT[type];
+  return d.active ? d.active.name : (d.passive ? d.passive.name : d.move.split('.')[0]); }
+
+function startFirstDraft(){
+  FLOW={mode:'tutorial', players:{
+    white:{type:'human', deck:{name:'Start', king:'king', cards:[]}},
+    black:{type:'ai', ai:'aggressive', name:'Strohpuppe', deck:{name:'Strohpuppe', king:'king', cards:[]}}
+  }};
+  DRAFT={tier:0, busy:false, picks:[], enemy:[],
+    options:[ pick3(DRAFT_POOLS.cheap), pick3(DRAFT_POOLS.mid), pick3(DRAFT_POOLS.exp) ]};
+  // Schlachtfeld mit beiden Königen zeigen (noch ohne Hand/Interaktion)
+  const board=emptyBoard();
+  const wk=makePiece('king','white'); wk.hp=KING_HP; const [wr,wc]=kingStart('white'); board[wr][wc]=wk;
+  const bk=makePiece('king','black'); bk.hp=KING_HP; const [br,bc]=kingStart('black'); board[br][bc]=bk;
+  G={ board, turn:'white', gameOver:false, busy:true, draftMode:true,
+      sel:null, moves:[], abilityMode:null, deployIdx:null,
+      hand:{white:[],black:[]}, draw:{white:[],black:[]}, elixir:{white:0,black:0} };
+  enterBattleScreen();
+  renderBoard(document.getElementById('battle-board'), {board:G.board});
+  document.getElementById('abil-row').innerHTML='';
+  document.getElementById('hand-row').innerHTML='';
+  document.getElementById('turn-tag').textContent='Start-Deck';
+  document.getElementById('battle-sub').textContent='Tutorial';
+  document.getElementById('battle-hint').textContent='Wähle deine Startkarten ↓';
+  renderDraft();
+  document.getElementById('draft-overlay').classList.add('active');
+}
+const CLASS_GLYPH={pawn:'♟',knight:'♞',bishop:'♝',rook:'♜',queen:'♛',king:'♚'};
+// kompakte FC-Karte (Kosten, Klasse, Art, Name, Bewegung + Fähigkeits-Tags)
+function fcardHTML(type){
+  const d=CAT[type], cls=CLASS_GLYPH[baseClass(type)]||'';
+  let info=`<div class="fcard-move">${d.move}</div>`;
+  if(d.passive) info+=`<div class="fcard-tag">🛡 ${d.passive.name}</div><div class="fcard-desc">${d.passive.desc}</div>`;
+  if(d.active)  info+=`<div class="fcard-tag act">✨ ${d.active.name} (${d.active.uses}×)</div><div class="fcard-desc">${d.active.desc}</div>`;
+  if(!d.passive && !d.active) info+=`<div class="fcard-desc" style="opacity:.7">Keine Spezialfähigkeit.</div>`;
+  return `<div class="fcard-inner">
+      <div class="fcard-top"><span class="fcard-cost">${d.cost}<small>💧</small></span><span class="fcard-cls">${cls}</span></div>
+      <div class="fcard-art">${pieceSVG(type,'white')}</div>
+      <div class="fcard-name">${d.name}</div>
+      <div class="fcard-info">${info}</div></div>`;
+}
+function renderDraft(){
+  const [key,label]=DRAFT_TIERS[DRAFT.tier];
+  document.getElementById('draft-sub').textContent=`${label} — wähle 1 von 3  (${DRAFT.tier+1}/3)`;
+  const opts=document.getElementById('draft-options'); opts.innerHTML='';
+  DRAFT.options[DRAFT.tier].forEach((type,i)=>{
+    const el=document.createElement('div'); el.className='fcard';
+    el.innerHTML=fcardHTML(type);
+    el.onclick=()=>pickDraft(i);
+    opts.appendChild(el);
+  });
+  renderDraftCollected();
+}
+function renderDraftCollected(){
+  document.getElementById('draft-mine').innerHTML = DRAFT.picks.map(t=>`<span class="dchip">${pieceSVG(t,'white')}</span>`).join('') || '—';
+  document.getElementById('draft-enemy').innerHTML = DRAFT.enemy.map(t=>`<span class="dchip">${pieceSVG(t,'black')}</span>`).join('') || '—';
+}
+function pickDraft(i){
+  if(DRAFT.busy) return; DRAFT.busy=true;
+  const tierOpts=DRAFT.options[DRAFT.tier];
+  const chosen=tierOpts[i];
+  const others=tierOpts.map((t,j)=>({t,j})).filter(o=>o.j!==i);
+  const enemyPick=others[Math.floor(Math.random()*others.length)];   // EINE der ungewählten -> zum Gegner
+  DRAFT.picks.push(chosen); DRAFT.enemy.push(enemyPick.t);
+  META.cards[chosen]=Math.min(maxOwn(chosen), (META.cards[chosen]||0)+1);  // Startkarte behalten
+  // Animation: gewählte nach unten (Hand), Gegner-Karte nach oben, Rest verblasst
+  const els=[...document.querySelectorAll('#draft-options .fcard')];
+  els.forEach((el,j)=>{ if(j===i) el.classList.add('chosen'); else el.classList.add(j===enemyPick.j?'toenemy':'discard'); });
+  setTimeout(()=>{
+    DRAFT.tier++; DRAFT.busy=false;
+    renderDraftCollected();
+    if(DRAFT.tier>=3){
+      document.getElementById('draft-sub').textContent='Dein Start-Deck steht!';
+      document.getElementById('draft-options').innerHTML='';
+      document.getElementById('draft-start').style.display='';
+    } else renderDraft();
+  }, 780);
+}
+function finishDraft(){
+  document.getElementById('draft-overlay').classList.remove('active');
+  document.getElementById('draft-start').style.display='none';
+  META.tutorialDone=true; saveMeta();
+  DECKS[0]={name:'Deck 1', king:'king', cards:DRAFT.picks.slice()}; saveDecks(DECKS);   // bleibt als Starter-Deck
+  FLOW.players.white.deck={name:'Start', king:'king', cards:DRAFT.picks.slice()};
+  FLOW.players.black.deck={name:'Strohpuppe', king:'king', cards:DRAFT.enemy.slice()};
+  startBattle();
+}
+
+/* ---- Interaktives Tutorial-Coaching (einmalig im ersten Kampf) ---- */
+let COACH={active:false, step:0};
+const COACH_STEPS=[
+  {t:"👋 Willkommen zum Übungskampf! Ganz unten siehst du deine <b>Elixier-Leiste</b> — du startest mit <b>5 💧</b>.", trig:'next'},
+  {t:"Jede Runde bekommst du <b>+3 💧</b> dazu. Damit bezahlst du alles im Kampf.", trig:'next'},
+  {t:"<b>Zuerst deinen König setzen!</b> Tippe ein leeres Feld in deinen unteren 2 Reihen. Er kostet sein 💧.", trig:'king'},
+  {t:"Dein <b>König ist dein Leben</b> ❤️ — sinkt es auf 0, verlierst du. Beschütze ihn gut!", trig:'next'},
+  {t:"<b>Jetzt eine weitere Karte setzen:</b> Handkarte antippen, dann ein leeres Feld in deiner Zone.", trig:'deploy'},
+  {t:"Top! Frisch gesetzte Figuren ziehen erst in der nächsten Runde (Symbol 💤). Beliebig viele Deploys, solange Elixier reicht.", trig:'next'},
+  {t:"Die ersten <b>3 Züge</b> ist <b>Aufbau-Phase</b> 🔨 — da darfst du nur Figuren <b>setzen</b>. Danach beginnt die <b>Kampf-Phase</b> ⚔️.", trig:'next'},
+  {t:"Ab der Kampf-Phase: eine Figur <b>ziehen</b> ODER eine <b>Fähigkeit</b> nutzen kostet je <b>1 💧</b> — davon nur <b>eins pro Runde</b>.", trig:'next'},
+  {t:"Danach <b>Zug beenden</b> antippen. Dein Ziel: bring den gegnerischen <b>König auf 0 ❤️</b>. Viel Erfolg, Kommandant!", trig:'next'}
+];
+function coachStart(){
+  if(META.coachDone){ COACH.active=false; return; }
+  COACH={active:true, step:0}; coachShow();
+}
+function coachShow(){
+  const b=document.getElementById('coach-bubble');
+  if(!COACH.active || COACH.step>=COACH_STEPS.length){ coachEnd(); return; }
+  const st=COACH_STEPS[COACH.step];
+  document.getElementById('coach-text').innerHTML=st.t;
+  document.getElementById('coach-next').style.display = st.trig==='next' ? '' : 'none';
+  b.classList.add('show');
+}
+function coachNext(){ if(!COACH.active) return; COACH.step++; coachShow(); }
+function coachAction(type){
+  if(!COACH.active) return;
+  const st=COACH_STEPS[COACH.step];
+  if(st && st.trig===type){ COACH.step++; coachShow(); }
+}
+function coachEnd(){
+  COACH.active=false;
+  const b=document.getElementById('coach-bubble'); if(b) b.classList.remove('show');
+  if(!META.coachDone){ META.coachDone=true; saveMeta(); }
+}
+
+/* ---- 9) LOKALER PVP (Hotseat) ---- */
+function startCoop(){
+  FLOW={mode:'coop', players:{}};
+  openDeckSelect('Spieler 1 — Deck', deck1=>{
+    FLOW.p1deck=deck1;
+    openDeckSelect('Spieler 2 — Deck', deck2=>{ FLOW.p2deck=deck2; coinFlip(); });
+  });
+}
+function coinFlip(){
+  const ov=document.getElementById('coin-overlay'); ov.classList.add('active');
+  const coin=document.getElementById('coin'); coin.classList.add('flipping'); coin.textContent='?';
+  document.getElementById('coin-text').textContent='Wer beginnt als Weiß?';
+  document.getElementById('coin-btn').style.display='none';
+  setTimeout(()=>{
+    coin.classList.remove('flipping');
+    const p1white = Math.random()<0.5; FLOW.p1white=p1white;
+    coin.textContent = p1white?'1':'2';
+    document.getElementById('coin-text').innerHTML='<b style="color:var(--gold)">Spieler '+(p1white?'1':'2')+'</b> ist Weiß und beginnt!';
+    document.getElementById('coin-btn').style.display='';
+  },1500);
+}
+function afterCoin(){
+  document.getElementById('coin-overlay').classList.remove('active');
+  const whiteDeck = FLOW.p1white ? FLOW.p1deck : FLOW.p2deck;
+  const blackDeck = FLOW.p1white ? FLOW.p2deck : FLOW.p1deck;
+  FLOW.players={ white:{type:'human', deck:whiteDeck, label:'Spieler '+(FLOW.p1white?'1':'2')},
+                 black:{type:'human', deck:blackDeck, label:'Spieler '+(FLOW.p1white?'2':'1')} };
+  startBattle();
+}
+
+/* ---- Deck-Auswahl ---- */
+function openDeckSelect(title, cb){
+  document.getElementById('deckselect-title').textContent=title;
+  const list=document.getElementById('deckselect-list'); list.innerHTML='';
+  let any=false;
+  DECKS.forEach((deck)=>{
+    if(!deck) return; any=true;
+    const slot=document.createElement('div'); slot.className='slot';
+    let mini='<div class="mini cards">';
+    for(let i=0;i<DECK_MAX;i++){ const t=deck.cards[i]; mini+='<div class="mc">'+(t?pieceSVG(t,'white'):'')+'</div>'; }
+    mini+='</div>';
+    const ok=deck.cards.length>0;
+    slot.innerHTML=mini+`<div class="info"><div class="nm">${deck.name}</div><div class="meta">${deck.cards.length} Karten · Ø ${avgElixir(deck).toFixed(1)} 💧</div></div>`;
+    slot.onclick=()=>{ if(!ok){ return; } cb(deck); };
+    if(!ok) slot.style.opacity='.5';
+    list.appendChild(slot);
+  });
+  if(!any){ list.innerHTML='<div class="cap-note">Kein Deck vorhanden. Baue zuerst eins im Karten-Tab.</div>'+
+    '<button class="btn primary" onclick="openDecks()">Zum Deckbuilder</button>'; }
+  go('deckselect');
+}
+function cancelDeckSelect(){ go(FLOW&&FLOW.mode==='campaign'?'campaign':'battle'); }
+
+/* ============================================================================
+   6) BATTLE LOGIC
+   ============================================================================ */
+// Das eigentliche Kampf-Vollbild zeigen (eigene Funktion, da 'battle' der Home-Tab ist)
+function enterBattleScreen(){
+  document.getElementById('home').style.display='none';
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById('screen-battle').classList.add('active');
+}
+function startBattle(){
+  const board=emptyBoard();   // Könige werden jetzt in Runde 1 vom Spieler gesetzt
+  G={ board, turn:'white', sel:null, moves:[], gameOver:false, abilityMode:null, deployIdx:null,
+      mode:FLOW.mode, busy:false, moved:false, aihint:null,
+      kingPlaced:{white:false,black:false}, mustPlaceKing:false, turns:{white:0,black:0},
+      elixir:{white:ELIXIR_START-ELIXIR_REGEN, black:ELIXIR_START-ELIXIR_REGEN},
+      hand:{white:[],black:[]}, draw:{white:[],black:[]} };
+  initHand('white'); initHand('black');
+  enterBattleScreen();
+  startTurn('white');
+  if(FLOW.mode==='tutorial') coachStart();   // interaktives Coaching im ersten Kampf
+}
+function curPlayer(){ return FLOW.players[G.turn]; }
+// Aufbau-Phase: die ersten BUILD_TURNS Züge je Spieler darf nur gesetzt (nicht gezogen) werden
+function inBuildPhase(color){ return G && G.turns && (G.turns[color]||0) <= BUILD_TURNS; }
+
+/* ---- Hand / Elixier / Deploy ---- */
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function initHand(color){ const cards=(FLOW.players[color].deck.cards||[]).slice(); shuffle(cards);
+  G.draw[color]=cards; G.hand[color]=[(FLOW.players[color].deck.king)||'king'];   // König immer ganz links
+  refillHand(color); }
+function refillHand(color){ while(G.hand[color].length<HAND_SIZE && G.draw[color].length) G.hand[color].push(G.draw[color].shift()); }
+function deployZoneSet(color){ const s=new Set();
+  for(const r of homeRows(color)) for(let c=0;c<COLS;c++) if(!G.board[r][c]) s.add(r+'_'+c);
+  return s; }
+function deployCard(color, idx, r, c){
+  const type=G.hand[color][idx]; if(!type) return false;
+  if(G.mustPlaceKing && !isKing(type)) return false;          // Runde 1: erst der König
+  if(G.elixir[color]<CAT[type].cost || !canDeployAt(G.board,color,r,c)) return false;
+  G.elixir[color]-=CAT[type].cost;
+  const pc=makePiece(type,color); pc.justDeployed=true; G.board[r][c]=pc;
+  if(isKing(type)){ G.kingPlaced[color]=true; G.mustPlaceKing=false; }   // König = Siegfigur gesetzt
+  G.hand[color].splice(idx,1); refillHand(color);   // Karte verbraucht, nächste rückt nach
+  flashCell(r,c); G._pop={r,c};                       // Deploy-Pop bei nächstem Render
+  if(!isKing(type) && isHuman(color)) questProgress('deploy');
+  return true;
+}
+
+/* ---- Zug-Ablauf ---- */
+function startTurn(color){
+  // Gift: vergiftete eigene Figuren sterben jetzt
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){ const p=G.board[r][c];
+    if(p&&p.color===color&&p.poisoned){ boomCell(r,c); killAt(G.board,r,c); } }
+  // Elixier-Regen (+2 je lebendem Versorger)
+  let regen=ELIXIR_REGEN;
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){ const p=G.board[r][c]; if(p&&p.color===color&&p.type==='versorger') regen+=2; }
+  G.elixir[color]=Math.min(ELIXIR_MAX, G.elixir[color]+regen);
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){ const p=G.board[r][c]; if(p&&p.color===color) p.justDeployed=false; }
+  // Druide: schildet eine benachbarte ungeschützte Figur
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){ const p=G.board[r][c];
+    if(p&&p.color===color&&p.type==='druide'){
+      for(const [dr,dc] of DIRS.all){ const rr=r+dr,cc=c+dc; if(inB(rr,cc)){ const n=G.board[rr][cc];
+        if(n&&n.color===color&&n.type!=='wall'&&!n.shield){ n.shield=true; break; } } }
+    } }
+  // Koloss: schildet sich selbst neu
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){ const p=G.board[r][c]; if(p&&p.color===color&&p.type==='koloss') p.shield=true; }
+  refillHand(color);
+  G.turns[color]=(G.turns[color]||0)+1;     // Zug-Zähler je Spieler (für Aufbau-Phase)
+  G.moved=false;   // ein Zug / eine Fähigkeit pro Runde
+  G.mustPlaceKing = !G.kingPlaced[color];   // Runde 1: zuerst König setzen
+  G.sel=null; G.moves=[]; G.deployIdx=null; G.abilityMode=null; G.aihint=null;
+  const ai = FLOW.players[color].type==='ai';
+  G.busy = ai;
+  renderBattle();
+  fxTurnStart(color);          // Zug-Banner + Elixier-Puls
+  startTurnTimer();
+  if(ai) setTimeout(aiTurn, 500);
+}
+let TURN_TIMER=null;
+function clearTurnTimer(){ if(TURN_TIMER){ clearInterval(TURN_TIMER); TURN_TIMER=null; } }
+function startTurnTimer(){
+  clearTurnTimer();
+  const el=document.getElementById('turn-timer');
+  // Kein Timer im Tutorial oder während des KI-Zugs
+  if(FLOW.mode==='tutorial' || curPlayer().type==='ai'){ if(el) el.style.display='none'; return; }
+  G.timeLeft=TURN_SECONDS; renderTurnTimer(); el.style.display='';
+  TURN_TIMER=setInterval(()=>{
+    if(G.gameOver){ clearTurnTimer(); return; }
+    G.timeLeft--; renderTurnTimer();
+    if(G.timeLeft<=0){ clearTurnTimer(); endTurn(); }
+  },1000);
+}
+function renderTurnTimer(){ const el=document.getElementById('turn-timer'); if(!el) return;
+  el.textContent='⏱ '+Math.max(0,G.timeLeft); el.classList.toggle('low', G.timeLeft<=10); }
+function endTurn(){
+  if(G.gameOver) return;
+  clearTurnTimer();
+  thawColor(G.board, G.turn);          // Frost des ziehenden Spielers klingt ab
+  G.turn = G.turn==='white'?'black':'white';
+  startTurn(G.turn);
+}
+function endTurnManual(){ if(G.gameOver||G.busy||curPlayer().type==='ai') return;
+  if(G.mustPlaceKing){ setHint('👑 Setze zuerst deinen König!'); return; } endTurn(); }
+
+function renderBattle(){
+  const color=G.turn;
+  const markers={}; let deploySet=null;
+  if(G.abilityMode){ G.abilityMode.targets.forEach(([r,c])=>markers[r+'_'+c]='abil'); }
+  else if(G.mustPlaceKing || G.deployIdx!=null || inBuildPhase(color)){ deploySet=deployZoneSet(color); }
+  else { G.moves.forEach(m=>markers[m.r+'_'+m.c]= m.capture?'cap':'move'); }
+  renderBoard(document.getElementById('battle-board'), {
+    board:G.board, markers, sel:G.sel, aihint:G.aihint, deploySet,
+    onCell:(r,c)=>battleTap(r,c)
+  });
+  const tag=document.getElementById('turn-tag');
+  const pl=curPlayer();
+  tag.className='turn-tag '+G.turn;
+  tag.textContent = pl.type==='ai' ? '🤖 '+pl.name : (pl.label || (G.turn==='white'?'Dein Zug':'Dein Zug'));
+  document.getElementById('battle-sub').textContent = inBuildPhase(G.turn) ? '🔨 Aufbau' : '⚔ Kampf';
+  renderElixirHand();
+  renderAbilityRow();
+  if(G._slide){ const s=G._slide; G._slide=null; playSlide(s); }   // Zug-Gleiten
+  if(G._pop){ const p=G._pop; G._pop=null; playPop(p); }           // Deploy-Pop
+  if(G._impact){ const im=G._impact; G._impact=null; impactFx(im.r,im.c); }   // Treffer-Punch
+  const stog=document.getElementById('sound-toggle'); if(stog) stog.textContent=META.sound?'🔊':'🔇';
+}
+function renderElixirHand(){
+  const color=G.turn, human=curPlayer().type!=='ai';
+  document.getElementById('elixir-fill').style.width=Math.round(G.elixir[color]/ELIXIR_MAX*100)+'%';
+  document.getElementById('elixir-num').textContent=G.elixir[color];
+  const hr=document.getElementById('hand-row'); hr.innerHTML='';
+  for(let i=0;i<HAND_SIZE;i++){
+    const t = human ? G.hand[color][i] : null;
+    const el=document.createElement('div');
+    if(!t){ el.className='hand-card empty'; hr.appendChild(el); continue; }
+    const isKc=isKing(t);
+    const cost=CAT[t].cost, afford=G.elixir[color]>=cost && (!G.mustPlaceKing || isKc);
+    const sel=(G.deployIdx===i)||(G.mustPlaceKing&&isKc);
+    el.className='hand-card'+(sel?' sel':'')+(afford?'':' cant')+(isKc?' kingcard':'');
+    el.innerHTML=`<div class="hc-cost">${cost}</div>${pieceSVG(t,'white')}<div class="hc-nm">${CAT[t].name}</div>`;
+    el.onclick=()=>selectHandCard(i);
+    let lt=null; el.addEventListener('pointerdown',()=>{lt=setTimeout(()=>showInfo(t),450);});
+    el.addEventListener('pointerup',()=>{if(lt)clearTimeout(lt);});
+    hr.appendChild(el);
+  }
+}
+function selectHandCard(i){
+  if(G.gameOver||G.busy||curPlayer().type==='ai') return;
+  const color=G.turn, t=G.hand[color][i]; if(!t) return;
+  if(G.mustPlaceKing){ setHint(isKing(t)?'👑 Tippe ein Feld in deiner Zone, um deinen König zu setzen.':'👑 Setze zuerst deinen König!'); return; }
+  if(G.elixir[color]<CAT[t].cost){ setHint('Nicht genug Elixier für '+CAT[t].name+'.'); return; }
+  G.deployIdx = G.deployIdx===i?null:i; G.sel=null; G.moves=[]; G.abilityMode=null;
+  if(G.deployIdx!=null) sfx('select');
+  renderBattle();
+}
+function renderAbilityRow(){
+  const row=document.getElementById('abil-row'); row.innerHTML='';
+  if(G.gameOver || curPlayer().type==='ai'){ setHint(); return; }
+  if(G.sel && !G.moved){
+    const [r,c]=G.sel; const p=G.board[r][c];
+    if(p && CAT[p.type] && CAT[p.type].active && p.abilityUses>0 && !p.frozen && G.elixir[G.turn]>=MOVE_COST){
+      const def=CAT[p.type].active;
+      const btn=document.createElement('button'); btn.className='abil-btn';
+      btn.textContent=`${BADGE[p.type]||'✨'} ${def.name} (${p.abilityUses})`;
+      btn.onclick=()=>enterAbility(r,c);
+      row.appendChild(btn);
+    }
+  }
+  if(G.abilityMode){
+    const cancel=document.createElement('button'); cancel.className='abil-btn'; cancel.style.borderColor='#5a2c2c'; cancel.style.color='var(--bad)';
+    cancel.textContent='✕ Abbrechen'; cancel.onclick=()=>{ G.abilityMode=null; renderBattle(); };
+    row.appendChild(cancel);
+  }
+  setHint();
+}
+function setHint(msg){
+  const h=document.getElementById('battle-hint');
+  if(msg){ h.textContent=msg; return; }
+  if(G.gameOver) h.textContent='Spiel beendet.';
+  else if(curPlayer().type==='ai') h.textContent='🤖 Gegner ist am Zug…';
+  else if(G.mustPlaceKing){ const kt=(FLOW.players[G.turn].deck.king)||'king';
+    h.textContent='👑 Setze deinen König ('+CAT[kt].cost+' 💧) in deine Zone.'; }
+  else if(inBuildPhase(G.turn)) h.textContent='🔨 Aufbau-Phase — nur setzen ('+(BUILD_TURNS-(G.turns[G.turn]||0)+1)+' Aufbau-Züge übrig).';
+  else if(G.abilityMode) h.textContent='Zielfeld für die Fähigkeit wählen.';
+  else if(G.deployIdx!=null) h.textContent='Feld in deiner Zone antippen zum Deployen.';
+  else if(G.sel) h.textContent='Zielfeld wählen (kostet 1 💧).';
+  else if(G.moved) h.textContent='Gezogen ✓ — deploye Karten oder „Zug beenden".';
+  else if(G.elixir[G.turn]<1) h.textContent='Kein Elixier mehr — „Zug beenden".';
+  else h.textContent='Deploye Karten oder ziehe eine Figur (1 💧).';
+}
+
+function battleTap(r,c){
+  if(G.gameOver || G.busy || curPlayer().type==='ai') return;
+  const color=G.turn, p=G.board[r][c];
+  if(G.mustPlaceKing){
+    const ki=G.hand[color].findIndex(t=>isKing(t)), kt=ki>=0?G.hand[color][ki]:'king';
+    if(canDeployAt(G.board,color,r,c)){
+      if(ki>=0 && G.elixir[color]>=CAT[kt].cost){
+        cardFlyFx(ki,r,c,kt); deployCard(color,ki,r,c); coachAction('king'); sfx('deploy'); G.deployIdx=null; renderBattle();
+      } else setHint('Nicht genug Elixier für '+CAT[kt].name+'.');
+    } else setHint('👑 Setze deinen König in deine eigene Zone (mittlere Felder).');
+    return;
+  }
+  if(G.abilityMode){
+    const hit=G.abilityMode.targets.some(t=>t[0]===r&&t[1]===c);
+    if(hit){ executeAbility(G.abilityMode,[r,c]); } else { G.abilityMode=null; renderBattle(); }
+    return;
+  }
+  if(G.deployIdx!=null){
+    if(canDeployAt(G.board,color,r,c)){ const fi=G.deployIdx, ft=G.hand[color][fi];
+      cardFlyFx(fi,r,c,ft); deployCard(color,G.deployIdx,r,c); coachAction('deploy'); sfx('deploy'); }
+    G.deployIdx=null; renderBattle(); return;
+  }
+  if(G.sel){
+    const mv=G.moves.find(m=>m.r===r&&m.c===c);
+    if(mv){ doMove(G.sel,[r,c]); return; }
+    if(p && p.color===color && !p.justDeployed && !G.moved && G.elixir[color]>=MOVE_COST){ selectPiece(r,c); return; }
+    cancelSelection(); return;
+  }
+  if(p && p.color===color){
+    if(p.justDeployed){ setHint('Frisch deployt 💤 — zieht erst nächste Runde.'); return; }
+    if(G.moved){ setHint('Schon gezogen — deploye oder „Zug beenden".'); return; }
+    if(G.elixir[color]<MOVE_COST){ setHint('Kein Elixier — „Zug beenden".'); return; }
+    selectPiece(r,c);
+  }
+}
+function selectPiece(r,c){
+  if(inBuildPhase(G.turn)){ setHint('🔨 Aufbau-Phase — du kannst nur Figuren setzen, noch nicht ziehen.'); return; }
+  G.sel=[r,c]; G.moves=genMoves(G.board,r,c); G.abilityMode=null; G.deployIdx=null; sfx('select'); renderBattle(); }
+function cancelSelection(){ G.sel=null; G.moves=[]; G.abilityMode=null; G.deployIdx=null; renderBattle(); }
+
+function enterAbility(r,c){
+  const p=G.board[r][c];
+  if(inBuildPhase(G.turn)){ setHint('🔨 Aufbau-Phase — Fähigkeiten erst in der Kampf-Phase.'); return; }
+  if(G.moved){ setHint('Diese Runde schon gezogen.'); return; }
+  if(G.elixir[p.color]<MOVE_COST){ setHint('Kein Elixier für eine Fähigkeit.'); return; }
+  if(p.frozen){ setHint('Eingefroren — keine Aktion möglich.'); return; }
+  let targets=[], type;
+  switch(p.type){
+    case 'firepawn':   type='fire';     targets=fireTargets(G.board,r,c); break;
+    case 'archer':     type='archer';   targets=archerTargets(G.board,r,c); break;
+    case 'catapult':   type='catapult'; targets=catapultTargets(G.board,r,c); break;
+    case 'warpknight': type='warp';     targets=warpTargets(G.board); break;
+    case 'frostmage':  type='frost';    targets=frostTargets(G.board,r,c); break;
+    case 'cleric':     type='heal';     targets=clericTargets(G.board,r,c); break;
+    case 'bomber':     type='bomb';     targets=bombTargets(G.board,r,c); break;
+    case 'wallmeister':type='wall';     targets=wallTargets(G.board,r,c); break;
+    case 'henker':     type='execute';  targets=executeTargets(G.board,r,c); break;
+    case 'giftmischer':type='poison';   targets=poisonTargets(G.board,r,c); break;
+    case 'belagerer':  type='bombard';  targets=siegeTargets(G.board,r,c); break;
+    case 'erzmagier':  type='icestorm'; targets=icestormTargets(G.board,r,c); break;
+    case 'hohepriester':type='massheal';targets=masshealTargets(G.board,r,c); break;
+    default: return;
+  }
+  if(!targets.length){ setHint('Keine gültigen Ziele.'); return; }
+  G.abilityMode={type, from:[r,c], targets};
+  G.moves=[]; renderBattle();
+}
+// Wird von Mensch (executeAbility) UND KI genutzt. Endet immer den Zug.
+function executeAbility(am, target){
+  const [fr,fc]=am.from; const p=G.board[fr][fc]; const [tr,tc]=target;
+  G.elixir[p.color]=Math.max(0, G.elixir[p.color]-MOVE_COST);   // Fähigkeit kostet 1
+  sfx('ability'); if(isHuman(p.color)) questProgress('ability');
+  switch(am.type){
+    case 'warp':
+      G.board[tr][tc]=p; G.board[fr][fc]=null; p.abilityUses--; break;
+    case 'fire': case 'archer': case 'catapult': case 'bombard': {
+      const res=damagePiece(G.board,tr,tc,p);
+      if(res==='blocked') flashCell(tr,tc); else boomCell(tr,tc);
+      p.abilityUses--; break;
+    }
+    case 'icestorm': {
+      const v=G.board[tr][tc]; if(v){ v.frozen=true; frostCell(tr,tc); }
+      for(const [dr,dc] of DIRS.orth){ const rr=tr+dr,cc=tc+dc; if(inB(rr,cc)){ const n=G.board[rr][cc];
+        if(n && n.color!==p.color && !isKing(n.type) && n.type!=='wall'){ n.frozen=true; frostCell(rr,cc); } } }
+      p.abilityUses--; break;
+    }
+    case 'massheal': {
+      for(const [dr,dc] of DIRS.all){ const rr=fr+dr,cc=fc+dc; if(inB(rr,cc)){ const n=G.board[rr][cc];
+        if(n && n.color===p.color && n.type!=='wall' && !n.shield){ n.shield=true; shieldFx(rr,cc); } } }
+      p.abilityUses--; break;
+    }
+    case 'frost': { const v=G.board[tr][tc]; if(v){ v.frozen=true; frostCell(tr,tc); } p.abilityUses--; break; }
+    case 'heal':  { const v=G.board[tr][tc]; if(v){ v.shield=true; shieldFx(tr,tc); } p.abilityUses--; break; }
+    case 'bomb': {
+      for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){ const rr=tr+dr,cc=tc+dc;
+        if(inB(rr,cc)){ const v=G.board[rr][cc]; if(v && v.color!==p.color && !isKing(v.type)) damagePiece(G.board,rr,cc,p); } }
+      boomCell(tr,tc); fxShock(tr,tc); G.board[fr][fc]=null; break;   // Bomber opfert sich
+    }
+    case 'wall':
+      G.board[tr][tc]={type:'wall', color:p.color, shield:false, frozen:false, abilityUses:0}; p.abilityUses--; break;
+    case 'execute': { const v=G.board[tr][tc]; if(v){ boomCell(tr,tc); killAt(G.board,tr,tc); } p.abilityUses--; break; }
+    case 'poison': { const v=G.board[tr][tc]; if(v){ v.poisoned=true; poisonCell(tr,tc); } p.abilityUses--; break; }
+  }
+  G.abilityMode=null;
+  finishMove(p, false);
+}
+
+function doMove(from,to){
+  const [fr,fc]=from, [tr,tc]=to;
+  const p=G.board[fr][fc], target=G.board[tr][tc];
+  const isCapture = target && target.color!==p.color;
+  // gratis: Berserker-Angriff ODER Angriff neben einem Hornbläser
+  const free = isCapture && (p.type==='berserker' || adjacentType(G.board, fr, fc, p.color, 'hornblaeser'));
+  if(!free) G.elixir[p.color]=Math.max(0, G.elixir[p.color]-MOVE_COST);
+  // König-Treffer: -1 HP, Angreifer bleibt stehen
+  if(target && isKing(target.type) && target.color!==p.color){
+    if(target.shield){ target.shield=false; flashCell(tr,tc); sfx('select'); G.sel=null; G.moves=[]; finishMove(p,false); return; }
+    target.hp=(target.hp==null?KING_HP:target.hp)-1;
+    flashCell(tr,tc); boomCell(tr,tc); screenShake(); redFlash(); sfx('king');
+    G.sel=null; G.moves=[];
+    if(target.hp<=0){ endGame(p.color); return; }
+    finishMove(p, false); return;
+  }
+  let killed=false, thorns=false;
+  if(target){
+    if(target.type==='pikenier' && !isKing(p.type)) thorns=true;   // Dornen (nicht gegen König)
+    const res=damagePiece(G.board,tr,tc,p);  // Schild/Bollwerk/Assassine
+    if(res==='blocked'){ flashCell(tr,tc); sfx('select'); G.sel=null; G.moves=[]; finishMove(p,false); return; }
+    killed=true;
+  }
+  G.board[tr][tc]=p; G.board[fr][fc]=null;
+  G._slide={fr,fc,tr,tc};                                   // Zug-Gleiten beim Render
+  if(killed){ sfx('capture'); G._impact={r:tr,c:tc}; if(isHuman(p.color)) questProgress('capture'); } else sfx('move');
+  // Bauern-Umwandlung
+  if((p.type==='pawn'||p.type==='firepawn') && ((p.color==='white'&&tr===0)||(p.color==='black'&&tr===7))) p.type='queen';
+  if(killed && p.type==='templer') p.shield=true;          // Templer: Schild beim Schlagen
+  if(thorns){ boomCell(tr,tc); killAt(G.board,tr,tc); }    // Pikenier-Dornen: Angreifer stirbt mit
+  G.sel=null; G.moves=[];
+  finishMove(p, killed);
+}
+// Eine Aktion (Zug/Fähigkeit) ist erfolgt — Elixier abgezogen, Zug verbraucht (nur 1 pro Runde).
+function finishMove(p){
+  G.moved=true;
+  G.sel=null; G.moves=[]; G.aihint=null;
+  renderBattle();
+}
+function flashCell(r,c){ fxEmoji(r,c,null,'#5ec2c0'); }   // abgewehrter Treffer / Schild-Hit: cyan Ring
+function boomCell(r,c){ fxEmoji(r,c,'💥','#ff8a4a'); }
+function frostCell(r,c){ fxEmoji(r,c,'❄️','#6cf'); }
+function poisonCell(r,c){ fxEmoji(r,c,'🧪','#6fdc6f'); }
+
+/* ---- FX / Juice-Helfer (auf eigener Overlay-Ebene, überlebt Board-Re-Render) ---- */
+function fxLayer(){ let l=document.getElementById('fx-layer'); if(!l){ l=document.createElement('div'); l.id='fx-layer'; document.body.appendChild(l); } return l; }
+function fxCellPx(){ const b=document.getElementById('battle-board'); const c=b&&b.children[0]; return c?c.getBoundingClientRect().width:48; }
+// Schlag-Animation: schrumpfender Geist der Figur + Funken-Burst
+function deathFx(r,c,piece){
+  const b=document.getElementById('battle-board'); if(!b) return;
+  const cell=b.children[r*COLS+c]; if(!cell) return;
+  const rect=cell.getBoundingClientRect(); const L=fxLayer();
+  const ghost=document.createElement('div'); ghost.className='fx-death';
+  ghost.style.cssText='left:'+rect.left+'px;top:'+rect.top+'px;width:'+rect.width+'px;height:'+rect.height+'px;';
+  ghost.innerHTML=pieceSVG(piece.type,piece.color); L.appendChild(ghost);
+  const burst=document.createElement('div'); burst.className='fx-burst';
+  burst.style.cssText='left:'+(rect.left+rect.width/2)+'px;top:'+(rect.top+rect.height/2)+'px;';
+  for(let i=0;i<7;i++){ const s=document.createElement('i'); s.style.setProperty('--a',(i*51)+'deg'); burst.appendChild(s); }
+  L.appendChild(burst);
+  setTimeout(()=>{ ghost.remove(); burst.remove(); }, 560);
+}
+// Zug-Gleiten: Dest-Figur startet beim Ursprungs-Versatz und gleitet auf 0
+function playSlide(s){
+  const b=document.getElementById('battle-board'); if(!b) return;
+  const cell=b.children[s.tr*COLS+s.tc]; if(!cell) return;
+  const el=cell.querySelector('.piece'); if(!el) return;
+  const px=fxCellPx(); const dx=(s.fc-s.tc)*px, dy=(s.fr-s.tr)*px;
+  el.style.transition='none'; el.style.transform='translate('+dx+'px,'+dy+'px)'; el.style.zIndex='6';
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    el.style.transition='transform .18s cubic-bezier(.3,.8,.4,1)'; el.style.transform='translate(0,0)'; }));
+}
+// Deploy-Pop: frisch gesetzte Figur droppt mit Bounce rein
+function playPop(p){
+  const b=document.getElementById('battle-board'); if(!b) return;
+  const cell=b.children[p.r*COLS+p.c]; if(!cell) return;
+  const el=cell.querySelector('.piece'); if(!el) return;
+  el.style.animation='fxDrop .32s cubic-bezier(.3,1.5,.5,1)';
+}
+function screenShake(){ const s=document.getElementById('screen-battle'); if(!s) return;
+  s.classList.remove('shake'); void s.offsetWidth; s.classList.add('shake'); setTimeout(()=>s.classList.remove('shake'),440); }
+function redFlash(){ const L=fxLayer(); const f=document.createElement('div'); f.className='fx-redflash'; L.appendChild(f); setTimeout(()=>f.remove(),480); }
+function turnBanner(text,color){ const L=fxLayer(); const b=document.createElement('div'); b.className='fx-turn '+color; b.textContent=text; L.appendChild(b); setTimeout(()=>b.remove(),920); }
+function fxTurnStart(color){
+  const bar=document.querySelector('#screen-battle .elixir-bar');
+  if(bar){ bar.classList.remove('pulse'); void bar.offsetWidth; bar.classList.add('pulse'); }
+  if(FLOW.mode==='tutorial' || (typeof COACH!=='undefined' && COACH.active)) return;
+  const pl=FLOW.players[color]; const txt = pl.type==='ai' ? ('🤖 '+pl.name) : (pl.label || 'Dein Zug');
+  turnBanner(txt, color);
+}
+function confettiBurst(){ const L=fxLayer(); const cols=['#c9a84c','#5ec27a','#e36ff0','#6cf','#ffd36b','#ff7a66'];
+  for(let i=0;i<46;i++){ const c=document.createElement('i'); c.className='fx-confetti';
+    c.style.left=(Math.random()*100)+'vw'; c.style.background=cols[i%cols.length];
+    c.style.animationDelay=(Math.random()*0.5)+'s'; c.style.setProperty('--x',((Math.random()*2-1)*40)+'px');
+    L.appendChild(c); }
+  setTimeout(()=>{ L.querySelectorAll('.fx-confetti').forEach(e=>e.remove()); },3000);
+}
+// Emoji + Ring an einer Zelle (auf fx-Ebene, überlebt Board-Re-Render)
+function fxEmoji(r,c,emoji,ringColor){
+  const b=document.getElementById('battle-board'); if(!b) return; const cell=b.children[r*COLS+c]; if(!cell) return;
+  const rect=cell.getBoundingClientRect(); const L=fxLayer();
+  if(ringColor){ const ring=document.createElement('div'); ring.className='fx-ring';
+    ring.style.left=(rect.left+rect.width/2)+'px'; ring.style.top=(rect.top+rect.height/2)+'px'; ring.style.borderColor=ringColor;
+    L.appendChild(ring); setTimeout(()=>ring.remove(),520); }
+  if(emoji){ const e=document.createElement('div'); e.className='fx-emoji';
+    e.style.cssText='left:'+rect.left+'px;top:'+rect.top+'px;width:'+rect.width+'px;height:'+rect.height+'px;';
+    e.textContent=emoji; L.appendChild(e); setTimeout(()=>e.remove(),640); }
+}
+function fxShock(r,c){
+  const b=document.getElementById('battle-board'); if(!b) return; const cell=b.children[r*COLS+c]; if(!cell) return;
+  const rect=cell.getBoundingClientRect(); const L=fxLayer();
+  const s=document.createElement('div'); s.className='fx-shock';
+  s.style.left=(rect.left+rect.width/2)+'px'; s.style.top=(rect.top+rect.height/2)+'px';
+  L.appendChild(s); setTimeout(()=>s.remove(),560);
+}
+function shieldFx(r,c){ fxEmoji(r,c,'✨','#e8c869'); }
+// Treffer-Punch: schlagende Figur staucht kurz (Hit-Stop-Gefühl) + weißer Ring
+function impactFx(r,c){
+  const b=document.getElementById('battle-board'); if(!b) return; const cell=b.children[r*COLS+c]; if(!cell) return;
+  const el=cell.querySelector('.piece'); if(el) el.style.animation='fxPunch .22s ease';
+  fxEmoji(r,c,null,'#fff');
+}
+// Karten-Flug: Mini-Karte fliegt vom Hand-Slot aufs Zielfeld
+function cardFlyFx(idx, r, c, type){
+  const hand=document.querySelectorAll('#hand-row .hand-card'); const src=hand[idx];
+  const b=document.getElementById('battle-board'); if(!b) return; const cell=b.children[r*COLS+c]; if(!cell||!src) return;
+  const a=src.getBoundingClientRect(), t=cell.getBoundingClientRect(); const L=fxLayer();
+  const fly=document.createElement('div'); fly.className='fx-cardfly';
+  fly.style.cssText='left:'+a.left+'px;top:'+a.top+'px;width:'+a.width+'px;height:'+a.height+'px;';
+  fly.innerHTML=pieceSVG(type,'white'); L.appendChild(fly);
+  const dx=(t.left+t.width/2)-(a.left+a.width/2), dy=(t.top+t.height/2)-(a.top+a.height/2);
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    fly.style.transition='transform .26s cubic-bezier(.4,.7,.4,1), opacity .26s ease';
+    fly.style.transform='translate('+dx+'px,'+dy+'px) scale(.55)'; fly.style.opacity='.15'; }));
+  setTimeout(()=>fly.remove(),320);
+}
+// --- Sound (WebAudio, keine externen Dateien) ---
+let AUDIO=null;
+function audioCtx(){ if(!AUDIO){ try{ AUDIO=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return null; } }
+  if(AUDIO.state==='suspended') AUDIO.resume(); return AUDIO; }
+function beep(ctx,t0,f0,f1,dur,type,vol){
+  const o=ctx.createOscillator(), g=ctx.createGain();
+  o.type=type||'sine'; o.frequency.setValueAtTime(f0,t0);
+  if(f1&&f1!==f0) o.frequency.exponentialRampToValueAtTime(Math.max(1,f1),t0+dur);
+  g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(vol||0.2,t0+0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+  o.connect(g); g.connect(ctx.destination); o.start(t0); o.stop(t0+dur+0.02);
+}
+function sfx(name){
+  if(!META.sound) return; const ctx=audioCtx(); if(!ctx) return; const n=ctx.currentTime;
+  switch(name){
+    case 'select':  beep(ctx,n,520,640,0.05,'square',0.10); break;
+    case 'move':    beep(ctx,n,360,520,0.10,'sine',0.15); break;
+    case 'deploy':  beep(ctx,n,240,520,0.14,'triangle',0.18); break;
+    case 'capture': beep(ctx,n,520,150,0.18,'sawtooth',0.20); beep(ctx,n,200,120,0.12,'square',0.10); break;
+    case 'ability': beep(ctx,n,720,1180,0.10,'triangle',0.16); beep(ctx,n+0.06,1180,1500,0.10,'sine',0.10); break;
+    case 'king':    beep(ctx,n,160,60,0.34,'sawtooth',0.28); beep(ctx,n,90,40,0.34,'square',0.16); break;
+    case 'win':     [523,659,784,1047].forEach((f,i)=>beep(ctx,n+i*0.12,f,f,0.16,'triangle',0.18)); break;
+    case 'lose':    [392,330,262].forEach((f,i)=>beep(ctx,n+i*0.14,f,f*0.98,0.20,'sawtooth',0.16)); break;
+  }
+}
+function toggleSound(){ META.sound=!META.sound; saveMeta();
+  const el=document.getElementById('sound-toggle'); if(el) el.textContent=META.sound?'🔊':'🔇';
+  if(META.sound) sfx('select'); }
+
+function quitBattle(){ if(confirm('Kampf verlassen?')){ clearTurnTimer(); go('menu'); } }
+
+/* ============================================================================
+   Sieg / Niederlage
+   ============================================================================ */
+function endGame(winner){
+  G.gameOver=true;
+  clearTurnTimer();
+  const playerWon = winner==='white';   // Spieler ist Weiß (Kampagne/PvP/Tutorial)
+  let big, bigClass='win', name='', quote='', rewardHTML='';
+  FLOW._earnedChest=false;
+
+  if(FLOW.mode==='campaign'){
+    const boss=BOSSES[FLOW.bossIdx];
+    name=boss.name; quote=playerWon?boss.quoteWin:boss.quoteLose;
+    big=playerWon?'SIEG!':'NIEDERLAGE'; bigClass=playerWon?'win':'lose';
+    if(playerWon){ const prog=loadProgress(); if(FLOW.bossIdx>=prog) saveProgress(FLOW.bossIdx+1);
+      META.gold+=15; rewardHTML='<div class="reward-box">+15 🪙</div>'; }
+    recordResult(playerWon); saveMeta();
+  } else if(FLOW.mode==='pvp'){
+    name = playerWon ? FLOW.players.black.name+' besiegt!' : FLOW.players.black.name+' gewinnt';
+    big=playerWon?'SIEG!':'NIEDERLAGE'; bigClass=playerWon?'win':'lose';
+    const delta = playerWon ? WIN_TROPHIES : -Math.min(LOSE_TROPHIES, META.trophies);
+    META.trophies=Math.max(0, META.trophies+delta);
+    let promo=null, rar=null, slotted=false;
+    if(playerWon){ rar=rollChestRarity(); slotted=awardChestSlot(rar); META.gold+=10; promo=checkArenaPromotion(); }
+    recordResult(playerWon);   // Serie / Quests / Krone
+    saveMeta();
+    quote = playerWon?'Gut gekämpft, Kommandant!':'Beim nächsten Mal!';
+    const ct = rar?CHEST_TYPES[rar]:null;
+    rewardHTML=`<div class="reward-box">${delta>=0?'+':''}${delta} 🏆${ct?` · 📦 <span style="color:${ct.color}">${ct.name}-Truhe</span>${slotted?' → Slot':' (Inventar)'} · +10 🪙`:''}</div>`;
+    if(playerWon) rewardHTML+=`<div class="reward-box">🔥 Siegesserie: <b>${META.streak}</b></div>`;
+    if(promo) rewardHTML+=`<div class="reward-box" style="border-color:var(--gold);color:var(--gold)">⬆️ Aufstieg: <b>${promo.name}</b>!</div>`;
+    if(FLOW._crownChest) rewardHTML+=`<div class="reward-box" style="border-color:var(--gold);color:var(--gold)">👑 Krone des Tages: Gold-Truhe erhalten!</div>`;
+  } else if(FLOW.mode==='tutorial'){
+    if(playerWon){
+      META.tutorialDone=true; addChest('standard'); FLOW._earnedChest=true; FLOW._earnedChestRarity='standard'; recordResult(true);
+      grantStarterPack(); saveMeta();
+      big='Geschafft!'; bigClass='win'; name='Übungskampf bestanden';
+      quote='Deine erste Schachbrett-Truhe wartet auf dich!';
+      rewardHTML='<div class="reward-box">📦 +1 Schachbrett-Truhe</div>'
+        +'<div class="reward-box">🎁 Starter-Set: Turm · Springer · Läufer · 3× Bauer</div>';
+    } else {
+      big='Nochmal!'; bigClass='lose'; name='Übungskampf';
+      quote='Kein Problem — versuch es gleich nochmal.';
+    }
+  } else { // coop
+    const pl=FLOW.players[winner];
+    big='🏆'; name=(pl.label||(winner==='white'?'Weiß':'Schwarz'))+' gewinnt!'; quote='Glückwunsch zum Sieg!';
+  }
+
+  const bigEl=document.getElementById('result-big'); bigEl.textContent=big; bigEl.className='big '+bigClass;
+  document.getElementById('result-name').textContent=name;
+  document.getElementById('result-quote').textContent=quote;
+  document.getElementById('result-reward').innerHTML=rewardHTML;
+  const mainBtn=document.getElementById('result-main');
+  if(FLOW._earnedChest){ mainBtn.textContent='📦 Truhe öffnen'; mainBtn.style.display=''; }
+  else if(FLOW.mode==='tutorial'){ mainBtn.textContent='⟳ Nochmal versuchen'; mainBtn.style.display=''; }
+  else if(FLOW.mode==='pvp' && playerWon){ mainBtn.textContent='📦 Weiter zu den Truhen'; mainBtn.style.display=''; }
+  else { mainBtn.style.display='none'; }
+  if(bigClass==='win') setTimeout(confettiBurst, 780);   // Sieg-Konfetti
+  setTimeout(()=>sfx(bigClass==='win'?'win':'lose'), 760);
+  setTimeout(()=>go('result'),700);
+}
+function resultPrimary(){
+  if(FLOW._earnedChest){ FLOW._earnedChest=false; openChestScreen(FLOW._earnedChestRarity||'standard'); }
+  else if(FLOW.mode==='tutorial'){ startBattle(); }   // Tutorial wiederholen (gleiche Draft-Decks)
+  else go('battle');
+}
+function replayBattle(){ startBattle(); }
+
+/* ---- Arena-Aufstieg ---- */
+function checkArenaPromotion(){
+  const idx=rankInfo(META.trophies).idx;
+  let last=null;
+  while(META.arena<idx){
+    META.arena++;
+    const a=RANKS[META.arena];
+    if(a.reward){ if(a.reward.chest) addChest(a.reward.chest); if(a.reward.gold) META.gold+=a.reward.gold; if(a.reward.gems) META.gems+=a.reward.gems; }
+    last=a;
+  }
+  return last;
+}
+function renderArenas(){
+  const wrap=document.getElementById('arena-path'); wrap.innerHTML='';
+  const ri=rankInfo(META.trophies);
+  for(let i=RANKS.length-1;i>=0;i--){
+    if(i<RANKS.length-1){ const con=document.createElement('div'); con.className='connector'; wrap.appendChild(con); }
+    const a=RANKS[i];
+    const state = i<ri.idx?'done': i===ri.idx?'cur':'locked';
+    let rew='Startbereich';
+    if(a.reward){ const parts=[];
+      if(a.reward.chest) parts.push('📦 '+CHEST_TYPES[a.reward.chest].name+'-Truhe');
+      if(a.reward.gold) parts.push(a.reward.gold+' 🪙');
+      if(a.reward.gems) parts.push(a.reward.gems+' 💎');
+      rew='Aufstiegs-Belohnung: '+parts.join(' · '); }
+    const node=document.createElement('div'); node.className='node'+(state==='locked'?' locked':'')+(state==='done'?' done':'');
+    node.innerHTML=`<div class="av">${a.medal}</div>
+      <div class="nbody"><div class="nt">${a.name}</div>
+        <div class="nd">ab ${a.min} 🏆</div><div class="nd">${rew}</div></div>
+      <div class="badge">${state==='done'?'✅':state==='cur'?'📍':'🔒'}</div>`;
+    wrap.appendChild(node);
+  }
+}
+
+/* ---- Truhen öffnen (Raritäten) ---- */
+let CHEST=null; // {rarity, options:[], picks:[], pickMax}
+// Truhen-Box optisch auf die Rarität einstellen (Farben, Siegel, Glanz-Klasse)
+function styleChestbox(box, rarity){
+  const ct=CHEST_TYPES[rarity]||CHEST_TYPES.standard;
+  box.classList.remove('t-standard','t-silver','t-gold','t-legendary');
+  box.classList.add('t-'+ct.tier);
+  box.style.setProperty('--rar', ct.color);
+  box.style.setProperty('--rarglow', ct.glow);
+  box.style.setProperty('--sq1', ct.sq1);
+  box.style.setProperty('--sq2', ct.sq2);
+  box.style.setProperty('--cbg', ct.cbg);
+  box.style.setProperty('--rim', ct.rim);
+  const clasp=box.querySelector('.cb-clasp'); if(clasp) clasp.textContent=ct.clasp;
+}
+function openChestScreen(rarity){
+  rarity = (rarity && (META.chests[rarity]||0)>0) ? rarity : firstAvailableChest();
+  if(!rarity){ showTab('battle'); return; }
+  const ct=CHEST_TYPES[rarity];
+  CHEST={rarity, options:[], picks:[], pickMax:ct.pick};
+  document.getElementById('chest-title').textContent=ct.name+'-Truhe';
+  document.getElementById('chest-sub').textContent='Tippe die Truhe zum Öffnen';
+  const box=document.getElementById('chestbox'); box.dataset.open=''; box.classList.remove('opening','opened');
+  styleChestbox(box, rarity);
+  document.getElementById('chest-reveal').className='reveal'; document.getElementById('chest-reveal').innerHTML='';
+  document.getElementById('chest-options').innerHTML='';
+  document.getElementById('chest-take').style.display='none';
+  document.getElementById('chest-cont').style.display='none';
+  go('chest');
+}
+function openChestReveal(){
+  const box=document.getElementById('chestbox');
+  if(!CHEST || box.dataset.open==='1') return;
+  box.dataset.open='1'; box.classList.add('opening');
+  const ct=CHEST_TYPES[CHEST.rarity];
+  CHEST.options=chestDrawOptions(ct.options);
+  setTimeout(()=>{
+    META.chests[CHEST.rarity]=Math.max(0,(META.chests[CHEST.rarity]||0)-1); saveMeta();
+    box.classList.remove('opening'); box.classList.add('opened');
+    if(ct.options===1){               // Standard: direkt eine Zufallskarte
+      grantCard(CHEST.options[0], true);
+      document.getElementById('chest-cont').style.display='';
+    } else {
+      document.getElementById('chest-sub').textContent=`Wähle ${ct.pick} von ${ct.options}`;
+      renderChestOptions();
+    }
+  }, 650);
+}
+function renderChestOptions(){
+  const wrap=document.getElementById('chest-options'); wrap.innerHTML='';
+  CHEST.options.forEach((type,i)=>{
+    const el=document.createElement('div'); el.className='fcard chest-opt'+(CHEST.picks.includes(i)?' picked':'');
+    el.innerHTML=fcardHTML(type);
+    el.onclick=()=>toggleChestPick(i);
+    wrap.appendChild(el);
+  });
+  const take=document.getElementById('chest-take');
+  take.textContent=`Nehmen (${CHEST.picks.length}/${CHEST.pickMax})`;
+  take.style.display = CHEST.picks.length===CHEST.pickMax ? '' : 'none';
+}
+function toggleChestPick(i){
+  const idx=CHEST.picks.indexOf(i);
+  if(idx>=0) CHEST.picks.splice(idx,1);
+  else { if(CHEST.picks.length>=CHEST.pickMax) CHEST.picks.shift(); CHEST.picks.push(i); }
+  renderChestOptions();
+}
+function chestTake(){
+  const got=CHEST.picks.map(i=>CHEST.options[i]);
+  got.forEach(t=>grantCard(t, false));
+  saveMeta();
+  document.getElementById('chest-options').innerHTML='';
+  document.getElementById('chest-take').style.display='none';
+  document.getElementById('chest-sub').textContent='Zu deiner Sammlung hinzugefügt!';
+  const rv=document.getElementById('chest-reveal'); rv.className='reveal show';
+  rv.innerHTML=`<div class="reveal-card"><div class="rcn">Erhalten!</div><div style="margin-top:6px">`
+    +got.map(t=>`<span class="dchip">${pieceSVG(t,'white')}</span>`).join('')+`</div></div>`;
+  document.getElementById('chest-cont').style.display='';
+}
+function grantCard(type, reveal){
+  const wasNew=ownedCount(type)===0;
+  if(ownedCount(type)<maxOwn(type)) META.cards[type]=ownedCount(type)+1; else META.gold+=50;
+  saveMeta();
+  if(reveal){
+    const def=CAT[type];
+    document.getElementById('chest-sub').textContent = wasNew?'Neue Figur freigeschaltet!':'Weitere Kopie erhalten!';
+    const rv=document.getElementById('chest-reveal'); rv.className='reveal show';
+    rv.innerHTML=`<div class="reveal-card"><span class="rnew">${wasNew?'NEU!':'+1 KOPIE'}</span>${pieceSVG(type,'white')}`
+      +`<div class="rcn">${def.name} · ${def.cost}💧</div><div class="rcd">${def.move}</div></div>`;
+  }
+}
+function chestContinue(){
+  if(totalChests()>0) openChestScreen(firstAvailableChest());
+  else showTab('cards');
+}
+// Starter-Set nach dem Tutorial: Standard-Figuren zum Deck-Auffüllen (einmalig)
+function grantStarterPack(){
+  if(META.starterGiven) return; META.starterGiven=true;
+  [['rook',1],['knight',1],['bishop',1],['pawn',3]].forEach(([t,n])=>{ META.cards[t]=Math.min(maxOwn(t), (META.cards[t]||0)+n); });
+  const d=DECKS[0]||defaultDeck();
+  ['rook','knight','bishop','pawn','pawn','pawn'].forEach(t=>{
+    if(d.cards.length<DECK_MAX && d.cards.filter(x=>x===t).length < (META.cards[t]||0)) d.cards.push(t);
+  });
+  DECKS[0]=d; saveDecks(DECKS); saveMeta();
+}
+
+/* ============================================================================
+   7) AI LOGIC
+   3 Stile: aggressive / defensive / chaotic.
+   Bewertet alle möglichen Züge (inkl. Fähigkeiten) und wählt den besten.
+   ============================================================================ */
+// --- KI-Zug: nacheinander Aktionen (Deploy/Zug) ausführen bis Elixier alle / nichts mehr lohnt ---
+function aiTurn(){
+  if(G.gameOver){ G.busy=false; return; }
+  G._aiActs=0;
+  aiStep();
+}
+function aiStep(){
+  if(G.gameOver) return;
+  const color=G.turn;
+  if(!G.kingPlaced[color]){ aiPlaceKing(color); renderBattle(); setTimeout(aiStep, 420); return; }
+  if(G._aiActs++ > 12){ aiEndTurn(); return; }
+  const action=aiChooseAction(color);
+  if(!action){ aiEndTurn(); return; }
+  if(action.kind==='deploy'){
+    deployCard(color, action.idx, action.r, action.c); sfx('deploy'); renderBattle();
+    setTimeout(aiStep, 420);
+  } else {
+    G.aihint=action.cand.from; renderBattle();
+    setTimeout(()=>{ applyAICand(action.cand, color); if(!G.gameOver) setTimeout(aiStep, 320); }, 480);
+  }
+}
+function countPieces(color){ let n=0; for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){ const p=G.board[r][c];
+  if(p&&p.color===color&&!isKing(p.type)&&p.type!=='wall') n++; } return n; }
+function aiBestDeploy(color){
+  const zoneSet=deployZoneSet(color); if(!zoneSet.size) return null;
+  const aff=[]; G.hand[color].forEach((t,i)=>{ if(t && CAT[t].cost<=G.elixir[color]) aff.push({t,i}); });
+  if(!aff.length) return null;
+  aff.sort((a,b)=>CAT[b.t].cost-CAT[a.t].cost);                    // teuerste zuerst (Value)
+  const pick=aff[0];
+  let zone=[...zoneSet].map(s=>s.split('_').map(Number));
+  zone.sort((a,b)=> (color==='white'?(a[0]-b[0]):(b[0]-a[0])) || (Math.abs(a[1]-2.5)-Math.abs(b[1]-2.5)));
+  return {kind:'deploy', idx:pick.i, r:zone[0][0], c:zone[0][1], cost:CAT[pick.t].cost};
+}
+function aiChooseAction(color){
+  const elixir=G.elixir[color];
+  const build=inBuildPhase(color);
+  const deploy=aiBestDeploy(color);
+  if(build){ return deploy || null; }   // Aufbau-Phase: nur setzen, Elixier verbauen
+  // bester Zug (kostet 1 Elixier, nur EINER pro Runde)
+  let bestMove=null, bestScore=-Infinity;
+  if(!G.moved && elixir>=MOVE_COST){
+    const style=curPlayer().ai, cands=aiCandidates(G.board,color);
+    for(const cand of cands){ const s=scoreCandidate(G.board,cand,style,color);
+      if(s>bestScore){ bestScore=s; bestMove=cand; } }
+  }
+  const myPieces=countPieces(color);
+  if(bestMove && bestScore>=6) return {kind:'move', cand:bestMove};          // Schlag/König zuerst
+  if(deploy && (elixir>=6 || myPieces<3 || Math.random()<0.5)) return deploy; // verstärken
+  if(bestMove && bestScore>0.1) return {kind:'move', cand:bestMove};          // sonst vorrücken
+  if(deploy && Math.random()<0.5) return deploy;
+  return null;
+}
+function aiEndTurn(){ if(!G.gameOver) endTurn(); }
+function aiPlaceKing(color){
+  const ki=G.hand[color].findIndex(t=>isKing(t));
+  if(ki<0){ G.kingPlaced[color]=true; G.mustPlaceKing=false; return; }
+  const rows = color==='white' ? [7,6] : [0,1];           // hinterste Reihe zuerst, mittig
+  for(const r of rows){ for(const c of [3,4,2,5,1,6,0,7]){ if(!G.board[r][c]){ if(deployCard(color,ki,r,c)){ sfx('deploy'); return; } } } }
+  const zs=deployZoneSet(color); if(zs.size){ const [r,c]=[...zs][0].split('_').map(Number); if(deployCard(color,ki,r,c)) sfx('deploy'); }
+}
+function aiCandidates(board, color){
+  const opp = color==='white'?'black':'white';
+  const cands=[];
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+    const p=board[r][c]; if(!p||p.color!==color||p.frozen||p.justDeployed) continue;
+    // normale Züge
+    genMoves(board,r,c).forEach(m=>cands.push({kind:'move', from:[r,c], to:[m.r,m.c], capture:m.capture}));
+    if(p.abilityUses<=0) continue;
+    // aktive Fähigkeiten
+    switch(p.type){
+      case 'firepawn': fireTargets(board,r,c).forEach(t=>cands.push({kind:'shoot', sub:'fire', from:[r,c], to:t})); break;
+      case 'archer':   archerTargets(board,r,c).forEach(t=>cands.push({kind:'shoot', sub:'archer', from:[r,c], to:t})); break;
+      case 'catapult': catapultTargets(board,r,c).forEach(t=>cands.push({kind:'shoot', sub:'catapult', from:[r,c], to:t})); break;
+      case 'frostmage':frostTargets(board,r,c).forEach(t=>cands.push({kind:'frost', from:[r,c], to:t})); break;
+      case 'cleric':   clericTargets(board,r,c).forEach(t=>cands.push({kind:'heal', from:[r,c], to:t})); break;
+      case 'bomber':   bombTargets(board,r,c).forEach(t=>{
+          let hit=false; for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){ const rr=t[0]+dr,cc=t[1]+dc;
+            if(inB(rr,cc)){ const v=board[rr][cc]; if(v&&v.color===opp&&!isKing(v.type)) hit=true; } }
+          if(hit) cands.push({kind:'bomb', from:[r,c], to:t}); }); break;
+      case 'wallmeister': wallTargets(board,r,c).forEach(t=>cands.push({kind:'wall', from:[r,c], to:t})); break;
+      case 'henker':   executeTargets(board,r,c).forEach(t=>cands.push({kind:'execute', from:[r,c], to:t})); break;
+      case 'giftmischer': poisonTargets(board,r,c).forEach(t=>cands.push({kind:'poison', from:[r,c], to:t})); break;
+      case 'belagerer': siegeTargets(board,r,c).forEach(t=>cands.push({kind:'shoot', sub:'bombard', from:[r,c], to:t})); break;
+      case 'erzmagier': icestormTargets(board,r,c).forEach(t=>cands.push({kind:'icestorm', from:[r,c], to:t})); break;
+      case 'hohepriester': { const t=masshealTargets(board,r,c); if(t.length) cands.push({kind:'massheal', from:[r,c], to:[r,c]}); break; }
+      case 'warpknight': { const ek=findKing(board,opp);
+          if(ek){ for(const [dr,dc] of DIRS.knight){ const rr=ek[0]+dr, cc=ek[1]+dc;
+            if(inB(rr,cc) && !board[rr][cc]) cands.push({kind:'warp', from:[r,c], to:[rr,cc], threat:true}); } } break; }
+    }
+  }
+  return cands;
+}
+const STAYS = k => k!=='move' && k!=='warp';   // Mover bleibt auf seinem Feld?
+function simulate(board, cand){
+  const b=cloneBoard(board);
+  const [fr,fc]=cand.from, [tr,tc]=cand.to;
+  const p=b[fr][fc];
+  switch(cand.kind){
+    case 'shoot': damagePiece(b,tr,tc,p); break;
+    case 'execute': b[tr][tc]=null; break;
+    case 'poison': if(b[tr][tc]) b[tr][tc].poisoned=true; break;
+    case 'frost': if(b[tr][tc]) b[tr][tc].frozen=true; break;
+    case 'icestorm': { if(b[tr][tc]) b[tr][tc].frozen=true;
+      for(const [dr,dc] of DIRS.orth){ const rr=tr+dr,cc=tc+dc; if(inB(rr,cc)){ const n=b[rr][cc]; if(n&&n.color!==p.color) n.frozen=true; } } break; }
+    case 'massheal': for(const [dr,dc] of DIRS.all){ const rr=fr+dr,cc=fc+dc; if(inB(rr,cc)){ const n=b[rr][cc]; if(n&&n.color===p.color) n.shield=true; } } break;
+    case 'heal':  if(b[tr][tc]) b[tr][tc].shield=true; break;
+    case 'wall':  b[tr][tc]={type:'wall',color:p.color}; break;
+    case 'warp':  b[tr][tc]=p; b[fr][fc]=null; break;
+    case 'bomb':  for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){ const rr=tr+dr,cc=tc+dc;
+                    if(inB(rr,cc)){ const v=b[rr][cc]; if(v&&v.color!==p.color&&!isKing(v.type)) damagePiece(b,rr,cc,p); } }
+                  b[fr][fc]=null; break;
+    default: { const res=damagePiece(b,tr,tc,p); if(res!=='blocked'){ b[tr][tc]=p; b[fr][fc]=null; } }
+  }
+  return b;
+}
+function scoreCandidate(board, cand, style, color){
+  const opp = color==='white'?'black':'white';
+  const [tr,tc]=cand.to;
+  const mover = board[cand.from[0]][cand.from[1]];
+  const moverVal = VALUE[mover.type]||1;
+  let gain=0;
+  if(cand.kind==='move'){
+    const target=board[tr][tc];
+    if(target && target.color===opp){
+      if(isKing(target.type)){ const hp=target.hp==null?KING_HP:target.hp;   // König anschlagen
+        return hp<=1 ? 100000 : 80 - hp*8; }                  // Todesstoß = sofort
+      gain = VALUE[target.type]*(target.shield||protectedBySentinel(board,tr,tc)?0.4:1);
+    }
+  } else if(cand.kind==='shoot'){
+    const v=board[tr][tc]; if(v) gain=VALUE[v.type]*(v.shield||protectedBySentinel(board,tr,tc)?0.4:1);
+  } else if(cand.kind==='execute'){
+    const v=board[tr][tc]; if(v) gain=VALUE[v.type]*1.2;   // garantierter Kill durch alles hindurch
+  } else if(cand.kind==='poison'){
+    const v=board[tr][tc]; if(v) gain=VALUE[v.type]*0.9;   // verzögerter, sicherer Kill
+  } else if(cand.kind==='icestorm'){
+    const v=board[tr][tc]; if(v) gain=VALUE[v.type]*0.5;
+    for(const [dr,dc] of DIRS.orth){ const rr=tr+dr,cc=tc+dc; if(inB(rr,cc)){ const n=board[rr][cc]; if(n&&n.color===opp&&!isKing(n.type)) gain+=VALUE[n.type]*0.4; } }
+  } else if(cand.kind==='massheal'){
+    let n=0; for(const [dr,dc] of DIRS.all){ const rr=cand.from[0]+dr,cc=cand.from[1]+dc; if(inB(rr,cc)){ const a=board[rr][cc]; if(a&&a.color===color&&a.type!=='wall'&&!a.shield) n++; } }
+    gain=n*1.3;
+  } else if(cand.kind==='frost'){
+    const v=board[tr][tc]; if(v) gain=VALUE[v.type]*0.5;       // Tempo-Gewinn
+  } else if(cand.kind==='bomb'){
+    for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){ const rr=tr+dr,cc=tc+dc;
+      if(inB(rr,cc)){ const v=board[rr][cc]; if(v&&v.color===opp&&!isKing(v.type)) gain+=VALUE[v.type]*(v.shield?0.4:1); } }
+    gain -= moverVal;                                          // Bomber geht verloren
+  } else if(cand.kind==='heal'){ gain=1.5; }
+  else if(cand.kind==='wall'){ gain=0.4; }
+
+  const after = simulate(board, cand);
+  const threats = attackMap(after, opp);
+  const stays = STAYS(cand.kind);
+  let danger=0;
+  if(cand.kind!=='bomb'){
+    const lr=stays?cand.from[0]:tr, lc=stays?cand.from[1]:tc;
+    if(threats.has(lr+'_'+lc)) danger=moverVal;
+  }
+  // König-Bedrohung erzeugt?
+  const ek=findKing(after, opp);
+  let threatBonus=0;
+  if(ek){ const myThreats=attackMap(after, color); if(myThreats.has(ek[0]+'_'+ek[1])) threatBonus=4; }
+  if(cand.threat) threatBonus+=3;
+  // Vorwärtsdrang (nur bei Bewegung)
+  const adv = cand.kind==='move' ? (color==='white' ? (cand.from[0]-tr) : (tr-cand.from[0])) : 0;
+  const advance = Math.max(0,adv)*0.2;
+
+  let score=0;
+  switch(style){
+    case 'aggressive':
+      score = gain*1.3 - danger*0.3 + threatBonus + advance + (cand.kind==='shoot'||cand.kind==='bomb'?2:0);
+      break;
+    case 'defensive': {
+      const queenPenalty = (mover.type==='queen' && danger>0) ? 14 : 0;
+      const worthIt = (gain>0 && (gain>=moverVal || danger===0)) ? gain*1.1 : gain*0.4;
+      const wasThreatened = attackMap(board,opp).has(cand.from[0]+'_'+cand.from[1]);
+      const escape = (cand.kind==='move' && wasThreatened && danger===0) ? moverVal*0.8 : 0;
+      const healBonus = (cand.kind==='heal') ? 3 : 0;
+      score = worthIt - danger*1.1 - queenPenalty + escape + threatBonus*0.7 + healBonus;
+      break;
+    }
+    case 'chaotic':
+      score = gain*1.0 - danger*0.2 + threatBonus + Math.random()*7
+              + (cand.kind!=='move'?3:0); // nutzt aktive Fähigkeiten gern
+      break;
+    default:
+      score = gain - danger*0.5 + threatBonus;
+  }
+  return score;
+}
+function applyAICand(cand, color){
+  G.aihint=null;
+  if(cand.kind==='move'){ doMove(cand.from, cand.to); return; }
+  const am={ type: cand.kind==='shoot' ? cand.sub : cand.kind, from:cand.from };
+  executeAbility(am, cand.to);
+}
+
+/* ============================================================================
+   INIT
+   ============================================================================ */
+// Truhen-Timer im Sekundentakt aktualisieren, solange das Battle-Home sichtbar ist
+setInterval(()=>{
+  const home=document.getElementById('home');
+  if(home && home.style.display!=='none'){
+    const bt=document.getElementById('tab-battle');
+    if(bt && bt.classList.contains('active') && META.chestSlots.some(s=>s&&s.unlockAt&&Date.now()<s.unlockAt+1500)) renderChestArea();
+  }
+}, 1000);
+function init(){
+  ensureQuests(); ensureDaily();
+  renderResbar();
+  if(!META.tutorialDone){
+    go('welcome');                // Erststart: cooler Startscreen -> dann Draft
+  } else {
+    showTab('battle');            // Standard: Battle-Home (Online PvP)
+  }
+}
+init();
+</script>
+</body>
+</html>
